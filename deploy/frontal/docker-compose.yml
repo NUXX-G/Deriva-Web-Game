@@ -1,0 +1,51 @@
+# =====================================================================
+#  DERIVA · Variante B, servidor FRONTAL (un VPS barato con IP pública)
+#  Solo recibe a los jugadores y reenvía el tráfico al servidor pesado por
+#  Tailscale. No ejecuta el juego, no guarda datos de jugadores.
+#  - tailscale: une este servidor a tu tailnet
+#  - caddy:     HTTPS automático y proxy (también WebSocket) hacia el pesado
+#
+#  Uso:  cp .env.example .env   (dominio, clave de Tailscale e IP del pesado)
+#        docker compose up -d
+# =====================================================================
+name: deriva-frontal
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_NOMBRE:-deriva-frontal}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?Falta TS_AUTHKEY en .env}
+      TS_HOSTNAME: ${TS_NOMBRE:-deriva-frontal}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    # los puertos públicos se abren aquí porque Caddy comparte esta red
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - tailscale_estado:/var/lib/tailscale
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    environment:
+      DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}
+      BACKEND: ${PESADO:?Falta PESADO en .env (IP 100.x del servidor pesado)}:3000
+    volumes:
+      - ../Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+      - caddy_config:/config
+
+volumes:
+  tailscale_estado:
+  caddy_datos:
+  caddy_config:

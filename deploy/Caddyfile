@@ -1,0 +1,17 @@
+# Proxy de DERIVA. Caddy pide y renueva el certificado HTTPS solo y
+# reenvía también las conexiones WebSocket (/ws) sin configuración extra.
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy {$BACKEND} {
+		# la IP real del jugador llega al juego en X-Forwarded-For
+		header_up X-Real-IP {remote_host}
+		# si el servidor pesado se reinicia, reintenta unos segundos en vez de dar error
+		lb_try_duration 10s
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

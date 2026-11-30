@@ -1,0 +1,45 @@
+# =====================================================================
+#  DERIVA · Variante B, servidor PESADO (por ejemplo, el ordenador de casa)
+#  Ejecuta todo el juego: web, cuentas, salas y simulación de las partidas.
+#  NO abre ningún puerto a internet: solo es accesible dentro de tu red
+#  Tailscale. El servidor frontal le reenvía el tráfico de los jugadores.
+#
+#  Uso:  cp .env.example .env   (pon tu clave de Tailscale)
+#        docker compose up -d
+#        docker compose exec tailscale tailscale ip -4   ← apunta esta IP
+# =====================================================================
+name: deriva-pesado
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: ${TS_NOMBRE:-deriva-pesado}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?Falta TS_AUTHKEY en .env}
+      TS_HOSTNAME: ${TS_NOMBRE:-deriva-pesado}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - tailscale_estado:/var/lib/tailscale
+
+  deriva:
+    image: ghcr.io/nuxx-g/deriva-web-game:latest
+    build: ../..
+    restart: unless-stopped
+    # comparte la red del contenedor de Tailscale: escucha en la IP 100.x de tu tailnet
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    environment:
+      PORT: 3000
+      BASE_PATH: ""
+    volumes:
+      - datos:/datos
+
+volumes:
+  datos:
+  tailscale_estado:

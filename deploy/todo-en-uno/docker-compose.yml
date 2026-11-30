@@ -1,0 +1,45 @@
+# =====================================================================
+#  DERIVA · Variante A: todo en un servidor
+#  - deriva: servidor del juego (web, cuentas, salas, simulación)
+#  - caddy:  HTTPS automático (Let's Encrypt) y proxy, incluido WebSocket
+#
+#  Uso:  cp .env.example .env   (y edita DOMINIO)
+#        docker compose up -d
+#  Sin dominio (red local o pruebas): docker compose up -d deriva
+#        y entra por http://IP-DEL-SERVIDOR:3000
+# =====================================================================
+name: deriva
+
+services:
+  deriva:
+    image: ghcr.io/nuxx-g/deriva-web-game:latest
+    build: ../..
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      BASE_PATH: ""
+    volumes:
+      - datos:/datos
+    ports:
+      - "${PUERTO_DIRECTO:-3000}:3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [deriva]
+    environment:
+      DOMINIO: ${DOMINIO:-localhost}
+      BACKEND: deriva:3000
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ../Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data
+      - caddy_config:/config
+
+volumes:
+  datos:
+  caddy_datos:
+  caddy_config:

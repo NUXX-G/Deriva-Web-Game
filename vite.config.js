@@ -3,8 +3,8 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 // versión visible en el juego e informes: commit de git + fecha de compilación
-let commit = 'dev';
-try { commit = execSync('git rev-parse --short HEAD', { cwd: import.meta.dirname }).toString().trim(); } catch {}
+let commit = (process.env.DERIVA_COMMIT || 'dev').slice(0, 7);
+if (commit === 'dev') try { commit = execSync('git rev-parse --short HEAD', { cwd: import.meta.dirname }).toString().trim(); } catch {}
 const VERSION = `${process.env.npm_package_version || '1.0.0'}+${commit}`;
 
 export default defineConfig({

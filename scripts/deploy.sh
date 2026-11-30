@@ -15,7 +15,7 @@ git fetch --depth=1 origin "$BRANCH"
 git reset --hard "origin/$BRANCH"
 
 echo "==> Instalando dependencias"
-npm ci --no-audit --no-fund
+npm ci --include=dev --no-audit --no-fund
 
 echo "==> Compilando cliente"
 npm run build

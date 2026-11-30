@@ -8,12 +8,10 @@
     "build": "vite build",
     "start": "node server/index.js",
     "sim": "node server/simtest.js",
-    "deploy": "npm install && npm run build"
+    "deploy": "npm install --include=dev && npm run build"
   },
   "dependencies": {
-    "three": "^0.187.0",
-    "ws": "^8.23.1",
-    "vite": "^8.4.0"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=20.11"
@@ -23,5 +21,9 @@
     "type": "git",
     "url": "https://github.com/NUXX-G/Deriva-Web-Game.git"
   },
-  "homepage": "https://nelsonfardilha2dam.alwaysdata.net"
+  "homepage": "https://nelsonfardilha2dam.alwaysdata.net",
+  "devDependencies": {
+    "three": "^0.187.0",
+    "vite": "^8.4.0"
+  }
 }
