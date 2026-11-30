@@ -1,0 +1,56 @@
+name: CI y despliegue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Compilar y probar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Compilar cliente
+        run: npm run build
+      - name: Simulación de humo (4 bots, 3 minutos de partida)
+        run: node server/simtest.js 4 3 rapida
+      - name: Comprobar que el servidor arranca
+        run: |
+          PORT=3999 IP=127.0.0.1 node server/index.js &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:3999/health && exit 0; sleep 1; done
+          exit 1
+
+  deploy:
+    name: Desplegar en alwaysdata
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: produccion
+    steps:
+      - name: Preparar clave SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.ALWAYSDATA_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.ALWAYSDATA_HOST }}" >> ~/.ssh/known_hosts
+      - name: Ejecutar despliegue
+        run: ssh -i ~/.ssh/id_ed25519 "${{ secrets.ALWAYSDATA_USER }}@${{ secrets.ALWAYSDATA_HOST }}" 'bash ~/deriva/scripts/deploy.sh'
+      - name: Comprobar que el sitio responde
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS "${{ vars.SITE_URL }}/health" && exit 0
+            sleep 4
+          done
+          exit 1

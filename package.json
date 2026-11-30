@@ -1,0 +1,27 @@
+{
+  "name": "deriva",
+  "version": "1.0.0",
+  "description": "DERIVA - RTS multijugador de navegador (2-20 jugadores) sobre islas flotantes. Three.js + Node.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node server/index.js --dev",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "sim": "node server/simtest.js",
+    "deploy": "npm install && npm run build"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.1",
+    "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NUXX-G/Deriva-Web-Game.git"
+  },
+  "homepage": "https://nelsonfardilha2dam.alwaysdata.net"
+}

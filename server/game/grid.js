@@ -1,0 +1,237 @@
+// =====================================================================
+//  Rejilla de navegación + flow fields (Dijkstra octil)
+// =====================================================================
+import { T } from '../../shared/defs.js';
+
+const SQ2 = Math.SQRT2;
+const DIRS = [
+  [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+  [1, 1, SQ2], [-1, 1, SQ2], [1, -1, SQ2], [-1, -1, SQ2],
+];
+
+class Heap {
+  constructor() { this.k = []; this.v = []; }
+  get size() { return this.k.length; }
+  push(key, val) {
+    const k = this.k, v = this.v;
+    let i = k.length; k.push(key); v.push(val);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (k[p] <= key) break;
+      k[i] = k[p]; v[i] = v[p]; i = p;
+    }
+    k[i] = key; v[i] = val;
+  }
+  pop() {
+    const k = this.k, v = this.v;
+    const top = v[0];
+    const lk = k.pop(), lv = v.pop();
+    const n = k.length;
+    if (n > 0) {
+      let i = 0;
+      while (true) {
+        let l = 2 * i + 1;
+        if (l >= n) break;
+        const r = l + 1;
+        if (r < n && k[r] < k[l]) l = r;
+        if (k[l] >= lk) break;
+        k[i] = k[l]; v[i] = v[l]; i = l;
+      }
+      k[i] = lk; v[i] = lv;
+    }
+    return top;
+  }
+}
+
+export class Grid {
+  constructor(S, baseTiles) {
+    this.S = S;
+    this.base = new Uint8Array(baseTiles);   // terreno estático (vacío/tierra/puente)
+    this.terr = new Uint8Array(S * S);       // terreno efectivo (con errantes y rampas)
+    this.errIdx = new Int8Array(S * S).fill(-1); // índice de isla errante o -1
+    this.occ = new Int32Array(S * S);        // id de entidad que bloquea
+    this.walk = new Uint8Array(S * S);
+    this.version = 0;
+    this.budgetMs = 6;
+    this.spent = 0;
+    this.clock = 0;
+    this.major = 0;
+    this.baseVer = 0;
+    this.topoKey = '';
+    this.fields = new Map();
+    this.heap = new Heap();
+  }
+
+  rebuild(errants, ramps, blockers) {
+    const S = this.S;
+    this.terr.set(this.base);
+    this.errIdx.fill(-1);
+    for (let i = 0; i < errants.length; i++) {
+      const e = errants[i];
+      const ox = Math.round(e.ox), oz = Math.round(e.oz);
+      for (const [dx, dz] of e.shape) {
+        const x = ox + dx, z = oz + dz;
+        if (x < 0 || z < 0 || x >= S || z >= S) continue;
+        const j = z * S + x;
+        this.terr[j] = T.LAND;
+        this.errIdx[j] = i;
+      }
+    }
+    for (const j of ramps) if (this.terr[j] === T.VOID) this.terr[j] = T.RAMP;
+    this.occ.fill(0);
+    for (const b of blockers) {
+      const { tx, tz, size } = footprint(b);
+      for (let z = tz; z < tz + size; z++) for (let x = tx; x < tx + size; x++) {
+        if (x < 0 || z < 0 || x >= S || z >= S) continue;
+        this.occ[z * S + x] = b.id;
+      }
+    }
+    const n = S * S;
+    for (let j = 0; j < n; j++) this.walk[j] = this.terr[j] !== T.VOID && this.occ[j] === 0 ? 1 : 0;
+    this.version++;
+    // cambio "mayor" = cambia la geografía (islas, rampas, puentes): las rutas viejas ya no valen
+    let key = this.baseVer + ':' + ramps.length;
+    for (const e of errants) key += ':' + Math.round(e.ox) + ',' + Math.round(e.oz);
+    if (key !== this.topoKey) { this.topoKey = key; this.major++; }
+  }
+
+  inside(x, z) { return x >= 0 && z >= 0 && x < this.S && z < this.S; }
+  walkableAt(px, pz) {
+    const x = Math.floor(px), z = Math.floor(pz);
+    return this.inside(x, z) && this.walk[z * this.S + x] === 1;
+  }
+  groundAt(px, pz) {
+    const x = Math.floor(px), z = Math.floor(pz);
+    return this.inside(x, z) && this.terr[z * this.S + x] !== T.VOID;
+  }
+
+  // Casilla caminable más cercana a (px,pz)
+  nearestWalkable(px, pz, maxR = 12) {
+    const S = this.S;
+    const cx = Math.floor(px), cz = Math.floor(pz);
+    if (this.inside(cx, cz) && this.walk[cz * S + cx]) return cz * S + cx;
+    let best = -1, bd = Infinity;
+    for (let r = 1; r <= maxR; r++) {
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const x = cx + dx, z = cz + dz;
+        if (!this.inside(x, z) || !this.walk[z * S + x]) continue;
+        const d = (x + 0.5 - px) ** 2 + (z + 0.5 - pz) ** 2;
+        if (d < bd) { bd = d; best = z * S + x; }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+
+  // Semillas = casillas caminables alrededor de una huella
+  ringSeeds(tx, tz, size, size2 = size) {
+    const S = this.S, out = [];
+    for (let z = tz - 1; z <= tz + size2; z++) for (let x = tx - 1; x <= tx + size; x++) {
+      if (x >= tx && x < tx + size && z >= tz && z < tz + size2) continue;
+      if (this.inside(x, z) && this.walk[z * S + x]) out.push(z * S + x);
+    }
+    return out;
+  }
+
+  getField(key, seedsFn) {
+    let f = this.fields.get(key);
+    if (f && f.version === this.version) { f.lastUse = this.clock; return f; }
+    // un campo algo desfasado sigue siendo útil si la geografía no ha cambiado (solo edificios nuevos)
+    if (f && f.major === this.major && (this.clock - f.at < 30 || this.spent > this.budgetMs)) { f.lastUse = this.clock; return f; }
+    if (f && this.spent > this.budgetMs * 2) { f.lastUse = this.clock; return f; }
+    const t0 = performance.now();
+    const seeds = seedsFn();
+    if (!f) {
+      if (this.fields.size > 80) this.evict();
+      f = { dist: new Float32Array(this.S * this.S), version: -1, seeds: null };
+      this.fields.set(key, f);
+    }
+    f.seeds = seeds;
+    this.compute(f.dist, seeds);
+    f.version = this.version;
+    f.major = this.major;
+    f.at = this.clock;
+    f.lastUse = this.clock;
+    this.spent += performance.now() - t0;
+    return f;
+  }
+
+  evict() {
+    let oldest = null, ot = Infinity;
+    for (const [k, f] of this.fields) if (f.lastUse < ot) { ot = f.lastUse; oldest = k; }
+    if (oldest !== null) this.fields.delete(oldest);
+  }
+
+  compute(dist, seeds) {
+    const S = this.S, walk = this.walk;
+    dist.fill(Infinity);
+    const h = this.heap; h.k.length = 0; h.v.length = 0;
+    for (const s of seeds) { dist[s] = 0; h.push(0, s); }
+    while (h.size) {
+      const key0 = h.k[0];
+      const i = h.pop();
+      const d = dist[i];
+      if (key0 > d) continue;
+      if (d > 240) break; // no hace falta buscar más lejos
+      const x = i % S, z = (i / S) | 0;
+      for (let k = 0; k < 8; k++) {
+        const D = DIRS[k];
+        const nx = x + D[0], nz = z + D[1];
+        if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+        const j = nz * S + nx;
+        if (!walk[j]) continue;
+        if (k >= 4 && (!walk[z * S + nx] || !walk[nz * S + x])) continue;
+        const nd = d + D[2];
+        if (nd < dist[j]) { dist[j] = nd; h.push(nd, j); }
+      }
+    }
+  }
+
+  // Dirección a seguir desde (px,pz) según el campo: devuelve [tx,tz] objetivo o null
+  nextStep(f, px, pz) {
+    const S = this.S, walk = this.walk, dist = f.dist;
+    const x = Math.floor(px), z = Math.floor(pz);
+    if (!this.inside(x, z)) return null;
+    const i = z * S + x;
+    let cur = dist[i];
+    let best = -1, bd = cur;
+    for (let k = 0; k < 8; k++) {
+      const D = DIRS[k];
+      const nx = x + D[0], nz = z + D[1];
+      if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+      const j = nz * S + nx;
+      if (!walk[j]) continue;
+      if (k >= 4 && (!walk[z * S + nx] || !walk[nz * S + x])) continue;
+      if (dist[j] < bd) { bd = dist[j]; best = j; }
+    }
+    if (best < 0) return null;
+    // mirar un paso más allá para suavizar
+    let bx = best % S, bz = (best / S) | 0;
+    let best2 = -1, bd2 = bd;
+    for (let k = 0; k < 8; k++) {
+      const D = DIRS[k];
+      const nx = bx + D[0], nz = bz + D[1];
+      if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+      const j = nz * S + nx;
+      if (!walk[j]) continue;
+      if (k >= 4 && (!walk[bz * S + nx] || !walk[nz * S + bx])) continue;
+      if (dist[j] < bd2) { bd2 = dist[j]; best2 = j; }
+    }
+    if (best2 >= 0) {
+      const tx = best2 % S, tz = (best2 / S) | 0;
+      // comprobar que el punto medio es caminable
+      const mx = Math.floor((px + tx + 0.5) / 2), mz = Math.floor((pz + tz + 0.5) / 2);
+      if (this.inside(mx, mz) && walk[mz * S + mx] && Math.abs(tx - x) <= 2 && Math.abs(tz - z) <= 2) {
+        return [tx + 0.5, tz + 0.5, bd2];
+      }
+    }
+    return [bx + 0.5, bz + 0.5, bd];
+  }
+}
+
+export function footprint(e) {
+  const size = e.size || 1;
+  const tx = Math.round(e.x - size / 2), tz = Math.round(e.z - size / 2);
+  return { tx, tz, size };
+}
