@@ -2,6 +2,7 @@
 //  Manual "Cómo se juega"
 // =====================================================================
 import { FACTIONS, UNITS, MODES, BUILDINGS, BUILDING_NAMES, FACTION_BUILDINGS, RESEARCH, FARO, ABILITIES, TRADE, ATK_TYPES, ARMOR_TYPES, COUNTER, fmtCost, fmtTime, buildingDef } from '../../../shared/defs.js';
+import { FORMATIONS } from '../../../shared/formations.js';
 
 const MAP_SVG = `<svg class="diagram" viewBox="0 0 520 300" width="520" role="img" aria-label="Esquema del mapa">
   <defs><radialGradient id="g1"><stop offset="0" stop-color="#6fae5a"/><stop offset="1" stop-color="#4f8a46"/></radialGradient></defs>
@@ -36,8 +37,8 @@ function sections() {
       <li><b>Arranque (primeros minutos):</b> pones a tus obreros a recolectar, entrenas más y construyes viviendas. Una economía fuerte gana partidas.</li>
       <li><b>Expansión:</b> limpias de guardianes los islotes cercanos, construyes Almacenes y tiendes puentes. Más territorio = más recursos.</li>
       <li><b>Tecnología:</b> avanzas de Era, investigas mejoras y eliges qué unidades necesitas según lo que veas en el enemigo.</li>
-      <li><b>Control del mapa:</b> peleas por los Faros, por las islas errantes y por la Lluvia de Éter. Con muchos jugadores, firmas pactos… y los rompes en el peor momento.</li>
-      <li><b>Final:</b> conquistas los Núcleos enemigos, mantienes los Faros hasta la victoria o terminas con más Gloria cuando se agota el tiempo.</li>
+      <li><b>Control del mapa:</b> peleas por los Faros (que dan muchos recursos), por las islas errantes y por la Lluvia de Éter. Con muchos jugadores, firmas pactos… y los rompes en el peor momento.</li>
+      <li><b>Final:</b> el último en pie gana. Murallas, puertas y torres te ayudan a resistir; escuadrones y formaciones, a romper las defensas ajenas.</li>
     </ol>
     <h4>El mundo: la Deriva</h4>
     <p>Hace mil años, la <b>Gran Piedra de Éter</b> que sostenía el mundo se partió. Los continentes se rompieron en pedazos y quedaron flotando sobre un mar infinito de nubes. Los cronistas lo llaman <i>el Quiebre</i>; los obreros lo llaman <i>"el lunes"</i>.</p>
@@ -52,11 +53,11 @@ function sections() {
   s.push(['Objetivo', `
     <h3>Objetivo</h3>
     <p><b>DERIVA</b> es un juego de estrategia en tiempo real para 2 a 20 jugadores. Cada uno empieza con un <b>Núcleo</b> y unos pocos obreros en una isla flotante. Recolecta recursos, levanta tu base, entrena un ejército y conquista el cielo.</p>
-    <h4>Hay tres formas de ganar</h4>
+    <h4>Cómo se gana</h4>
     <ul>
-      <li><b>Conquista:</b> destruye todos los Núcleos enemigos. Quien se queda sin Núcleos tiene un tiempo límite para construir otro; si no lo consigue, queda eliminado.</li>
-      <li><b>Faros:</b> en la isla central hay 3 o 5 Faros. Si tu equipo controla la mayoría el tiempo suficiente, gana. Todos los jugadores ven la cuenta atrás, así que prepárate para defenderlos.</li>
-      <li><b>Gloria (si hay límite de tiempo):</b> al acabar el tiempo gana el equipo con más Gloria. La Gloria se gana controlando Faros y destruyendo unidades y edificios enemigos.</li>
+      <li><b>Conquista (siempre):</b> sé el último en pie. Destruye todos los Núcleos enemigos; quien se queda sin Núcleos tiene un tiempo límite para construir otro y, si no lo consigue, queda eliminado. <i>Un enemigo muerto no vuelve a por más.</i></li>
+      <li><b>Gloria (si hay límite de tiempo):</b> si se acaba el tiempo y quedan varios en pie, gana el equipo con más Gloria. La Gloria se gana sobre todo destruyendo unidades y edificios enemigos.</li>
+      <li><b>Faros (opcional):</b> el anfitrión puede activar en la sala la <b>victoria por Faros</b>: si tu equipo controla la mayoría el tiempo suficiente, gana. Desactivada por defecto: los Faros dan recursos, no la partida.</li>
     </ul>
     ${MAP_SVG}
     <div class="callout">Si es tu primera partida, crea una sala, añade un bot <b>Fácil</b> y sigue el panel <b>Primeros pasos</b> de arriba a la izquierda.</div>`]);
@@ -70,7 +71,8 @@ function sections() {
       <li><b>Construye un cuartel</b> y entrena tropas. Usa el punto de reunión (clic derecho con el edificio seleccionado) para que se agrupen en un sitio.</li>
       <li><b>Explora y expándete.</b> Cerca de tu base hay una isla de expansión unida por tierra. Construye allí un Almacén para recolectar más.</li>
       <li><b>Avanza de Era</b> desde el Núcleo para desbloquear unidades potentes.</li>
-      <li><b>Ve a por los Faros</b> cuando tengas un ejército.</li>
+      <li><b>Ve a por los Faros</b> cuando tengas un ejército: dan Éter y Mineral sin parar.</li>
+      <li><b>Organiza tu ejército</b> con <span class="kbd">F3</span>: escuadrones con nombre y formación.</li>
     </ol>`]);
   s.push(['Economía', `
     <h3>Economía</h3>
@@ -85,6 +87,15 @@ function sections() {
     <h3>Construir y puentes</h3>
     <p>Selecciona un obrero, pulsa <span class="kbd">B</span>, elige el edificio y haz clic en el mapa. El fantasma se ve <span style="color:#7be38f">verde</span> si se puede construir y <span style="color:#ff6b5e">rojo</span> si no (pasa el ratón para ver el motivo). Con <span class="kbd">Mayús</span> puedes colocar varios seguidos.</p>
     <p>Más obreros en la misma obra la terminan antes: selecciónalos y haz clic derecho sobre ella. Con ese mismo gesto los obreros también <b>reparan</b> edificios dañados.</p>
+    <p><b>Obras en cadena:</b> con <span class="kbd">Mayús</span> el obrero apunta varias obras y las hace una detrás de otra, aunque estuviera recolectando; al terminar vuelve a su recurso. Si una obra se queda a medias, un obrero ocioso cercano la remata.</p>
+    <h4>Demoler</h4>
+    <p>Selecciona un edificio tuyo (o varios del mismo tipo, o un puente) y pulsa <b>Demoler</b> (<span class="kbd">Supr</span>) dos veces. Recuperas la mitad del coste según la vida que le quede. Sirve para recolocar la base, liberar espacio o volar un puente con el enemigo encima.</p>
+    <h4>Murallas, puertas y caminos</h4>
+    <ul>
+      <li><b>Murallas:</b> clic en el inicio y clic en el final para levantar una línea entera. Bloquean el paso a todos.</li>
+      <li><b>Puertas:</b> colócalas sobre un tramo de tu muralla (lo sustituyen). En modo <b>automático</b> la hoja baja como un puente levadizo cuando llegan tus tropas y sube si hay enemigos cerca. También puedes dejarla siempre abierta o siempre cerrada.</li>
+      <li><b>Caminos:</b> se trazan como las murallas y cuestan muy poco. Las tropas terrestres van un 35% más rápido por ellos y los prefieren al buscar ruta. El enemigo también los puede usar.</li>
+    </ul>
     <h4>Puentes</h4>
     <p>Las islas están separadas por el abismo. Para unirlas por tierra, selecciona un obrero, pulsa <span class="kbd">P</span>, haz clic en el borde de tu isla y luego en la otra orilla (máx. 16 casillas).</p>
     <ul>
@@ -137,6 +148,18 @@ function sections() {
       <li>Ataca donde el rival no está: un grupo pequeño en su economía obliga a su ejército a volver.</li>
       <li>Combate con el Capitán y las habilidades listas, nunca con todo recargándose.</li>
     </ul>`]);
+  s.push(['Ejército y formaciones', `
+    <h3>Ejército y formaciones</h3>
+    <p>Un ejército grande se maneja por <b>escuadrones</b>. Selecciona tropas y pulsa <span class="kbd">Ctrl</span> + un número para crear uno; el número lo vuelve a seleccionar. En el panel de <b>Ejército</b> (<span class="kbd">F3</span> o el botón de las espadas) puedes ponerles nombre, ver su composición y su vida, y asignarles una formación.</p>
+    <p><b>Organizar automáticamente</b> reparte todas tus tropas por función: Vanguardia (cuerpo a cuerpo), Tiradores, Asedio, Escuadra aérea, Apoyo y Capitán, cada uno con una formación adecuada.</p>
+    <h4>Formaciones</h4>
+    <ul>
+      ${Object.values(FORMATIONS).map((f) => `<li><b>${f.name}:</b> ${f.desc}</li>`).join('')}
+    </ul>
+    <p>Con formación, las tropas <b>marchan unidas al paso del más lento</b> (los rezagados aceleran para alcanzar al grupo) y al llegar se colocan en su sitio, mirando hacia el destino. Los de cuerpo a cuerpo siempre van delante y los tiradores, curanderos y artillería, detrás.</p>
+    <h4>Tus propias formaciones</h4>
+    <p>En el <b>Editor de formaciones</b> tienes un plano de 15×15: pinta los huecos (el número indica el orden: los primeros son la primera línea), activa la simetría si quieres, ajusta la separación y guárdala. Aparecerá en el selector de formaciones y en el panel de Ejército.</p>
+    <p>Y si no quieres planos: <b>arrastra con el botón derecho</b> para dibujar la línea donde quieres a tus tropas, recta o curva.</p>`]);
   s.push(['Diplomacia y equipos', `
     <h3>Diplomacia y equipos</h3>
     <p>En la sala, el anfitrión elige entre <b>todos contra todos</b> o <b>por equipos</b> (de 2 a 10 equipos), de 2 a 20 jugadores y con números impares incluidos. En todos contra todos se puede activar la <b>diplomacia libre</b>.</p>
@@ -200,8 +223,13 @@ function sections() {
   s.push(['Faros y victoria', `
     <h3>Faros y victoria</h3>
     <p>Para capturar un Faro, mete unidades dentro de su círculo sin que haya enemigos. Primero hay que <b>neutralizarlo</b> si es de otro equipo y después tomarlo. Más unidades lo capturan más rápido; los obreros cuentan la mitad. Si hay unidades de dos equipos, queda <b>en disputa</b> y nadie avanza.</p>
-    <p>Un Faro tuyo da <b>${FARO.eterPerSec} Éter/s</b>, visión de la zona y <b>Gloria</b>.</p>
-    <p>Si tu equipo controla la <b>mayoría</b> de los Faros, empieza una cuenta atrás que ven todos. Si llega a cero, ganas. Si pierdes la mayoría, la cuenta retrocede.</p>
+    <p>Los Faros son la gran fuente de recursos del mapa:</p>
+    <ul>
+      <li><b>Ingreso pasivo:</b> cada Faro tuyo da <b>${FARO.eterPerSec} Éter/s y ${FARO.mineralPerSec} Mineral/s</b> a cada jugador de tu equipo. El <b>Gran Faro</b> del centro da el doble.</li>
+      <li><b>Ingreso activo:</b> cada ${FARO.condenseEvery} s el Faro <b>condensa un cristal rico</b> (${FARO.condenseAmount} de Éter) a su lado. Manda obreros a recogerlo… si te atreves.</li>
+      <li>También dan visión de la zona y algo de Gloria.</li>
+    </ul>
+    <p><b>Victoria por Faros (opcional):</b> si el anfitrión la activa, cuando tu equipo controla la <b>mayoría</b> de los Faros empieza una cuenta atrás que ven todos. Si llega a cero, ganas; si pierdes la mayoría, la cuenta retrocede.</p>
     <h4>Modos de partida</h4>
     <table><tr><th>Modo</th><th>Duración</th><th>Faros</th><th>Descripción</th></tr>
       ${Object.values(MODES).map((m) => `<tr><td>${m.name}</td><td>${m.duration ? fmtTime(m.duration) + ' min' : 'Sin límite'}</td><td>${fmtTime(m.faroHold)}</td><td>${m.blurb}</td></tr>`).join('')}
@@ -224,7 +252,11 @@ function sections() {
       <tr><td><span class="kbd">Mayús</span> + orden</td><td>Encadena órdenes en cola.</td></tr>
       <tr><td>Flechas / ratón en el borde</td><td>Mover la cámara. También con el botón central arrastrando o con clic en el minimapa.</td></tr>
       <tr><td>Rueda</td><td>Zoom.</td></tr>
-      <tr><td><span class="kbd">Ctrl</span> + <span class="kbd">1</span>…<span class="kbd">9</span></td><td>Crear grupo. El número lo selecciona y pulsarlo dos veces centra la cámara.</td></tr>
+      <tr><td>Clic derecho y arrastrar</td><td><b>Dibujar una formación</b>: las tropas se reparten a lo largo del trazo (recto o curvo), mirando hacia delante. Si el trazo es corto, forman varias filas.</td></tr>
+      <tr><td><span class="kbd">Ctrl</span> + <span class="kbd">1</span>…<span class="kbd">9</span></td><td>Crear escuadrón. El número lo selecciona y pulsarlo dos veces centra la cámara. <span class="kbd">Ctrl</span> + <span class="kbd">Mayús</span> + número añade la selección.</td></tr>
+      <tr><td><span class="kbd">F3</span></td><td>Panel de Ejército: escuadrones con nombre, formación de cada uno, organización automática y editor de formaciones.</td></tr>
+      <tr><td><span class="kbd">F</span></td><td>Con varias tropas seleccionadas: elegir formación (bloque, línea, cuña, columna, círculo, dispersa o una tuya). Marchan unidas al paso del más lento.</td></tr>
+      <tr><td><span class="kbd">Supr</span></td><td>Demoler el edificio o puente seleccionado (pulsa dos veces).</td></tr>
       <tr><td><span class="kbd">A</span> <span class="kbd">M</span> <span class="kbd">D</span> <span class="kbd">H</span> <span class="kbd">T</span></td><td>Atacar / Mover / Detener / Mantener posición / Patrullar.</td></tr>
       <tr><td><span class="kbd">Z</span> <span class="kbd">X</span> <span class="kbd">C</span> <span class="kbd">V</span></td><td>Habilidades de las unidades seleccionadas. En el Núcleo: Mercado.</td></tr>
       <tr><td><span class="kbd">B</span> · <span class="kbd">P</span> · <span class="kbd">R</span></td><td>Obreros: Construir · Puente · Entregar carga.</td></tr>

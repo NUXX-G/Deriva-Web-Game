@@ -36,13 +36,15 @@ Cada jugador dirige una de tres facciones asimétricas (**La Forja**, **La Espes
 Lo que lo distingue:
 
 - **La Deriva.** Un anillo de islas errantes gira periódicamente alrededor de la isla central. Mientras están ancladas, unas rampas las conectan con las islas vecinas; cuando derivan, las rampas desaparecen y todo lo que esté encima viaja con ellas. El mapa cambia durante la partida.
-- **Puentes y murallas.** El terreno se modifica: los puentes unen islas (y se pueden destruir con tropas encima) y las murallas cierran pasos.
+- **Puentes, murallas, puertas y caminos.** El terreno se modifica: los puentes unen islas (y se pueden destruir con tropas encima), las murallas cierran pasos, las **puertas levadizas** dejan pasar a tus tropas (automáticas, abiertas o cerradas) y los **caminos** aceleran un 35% a las unidades terrestres, que los prefieren al trazar rutas.
+- **Demolición** de edificios y puentes propios, recuperando parte del coste.
+- **Escuadrones y formaciones.** Escuadrones con nombre (Ctrl+1…9, panel F3), organización automática por funciones, seis formaciones (bloque, línea, cuña, columna, círculo, dispersa) que marchan unidas al paso del más lento, **editor de formaciones** en un plano de 15×15 y formación **dibujada a mano** arrastrando con el botón derecho.
 - **Counters estilo RTS clásico.** Cuatro tipos de ataque (normal, perforante, asedio, mágico) contra cinco tipos de armadura (ligera, pesada, aérea, estructura, héroe), con una matriz de multiplicadores explícita.
 - **Capitanes y habilidades.** Un héroe por jugador que sube de nivel, más 16 unidades con habilidades activas.
 - **Diplomacia libre** en todos contra todos: pactos, ruptura de pactos, envío de recursos y señales en el mapa.
-- **Guardianes neutrales**, **Lluvia de Éter** (evento de recursos disputados) y **Faros** como condición alternativa de victoria.
-- **Cuatro modos de duración** (20, 30 y 60 minutos, y sin límite), con tres condiciones de victoria: conquista, Faros o Gloria al agotarse el tiempo.
-- **Bots** en tres dificultades que construyen, se expanden, eligen counters según lo que ven y usan habilidades.
+- **Guardianes neutrales**, **Lluvia de Éter** (evento de recursos disputados) y **Faros**, la gran fuente de recursos del mapa: Éter y Mineral pasivos (el Gran Faro central, el doble) y cristales ricos que condensan cada 50 s.
+- **Cuatro modos de duración** (20, 30 y 60 minutos, y sin límite). Gana el **último en pie**; si se acaba el tiempo, la Gloria. La victoria por Faros es una opción de sala, desactivada por defecto.
+- **Bots** en cuatro dificultades (fácil, normal, difícil y experto). Los dos últimos eligen estrategia (presión temprana, economía con expansión o tecnología), reúnen el ejército antes de atacar, evalúan la pelea y se retiran a tiempo, refuerzan el frente, atacan en dos frentes, acosan obreros y pelean por los Faros.
 
 El manual completo está dentro del juego (`F1`), junto con una guía de primeros pasos que se completa sola.
 
@@ -121,11 +123,18 @@ Todos los modelos 3D, texturas, iconos y sonidos se generan por código. El repo
 
 ### Navegación: flow fields
 
-`server/game/grid.js` mantiene una rejilla de casillas (`terr`, `occ`, `walk`) y calcula **campos de flujo con Dijkstra octil** (heap binario, sin cortar esquinas). Las unidades que van al mismo destino comparten un campo. Optimizaciones:
+`server/game/grid.js` mantiene una rejilla de casillas (`terr`, `occ`, `walk`) y calcula **campos de flujo con Dijkstra octil** (heap binario, sin cortar esquinas). Las unidades que van al mismo destino comparten un campo. Detalles:
+
+- **Coste por casilla**: más caro junto a obstáculos y bordes (transformada de distancia de Chebyshev hasta 3 casillas), de modo que las rutas van por el centro de los pasillos, y más barato sobre los caminos.
+- **Suavizado por línea de visión**: cada unidad baja por el gradiente hasta 7 casillas y se dirige a la más lejana que ve en línea recta, en vez de ir en zigzag de casilla en casilla.
+- **Atascos**: el progreso se mide por la distancia de la ruta (no en línea recta), las unidades bloqueadas esquivan girando a un lado, y un campo desfasado nunca decide "no hay camino".
+- **Destino alcanzable**: si el clic cae en el abismo o en un islote sin conexión, se elige la casilla alcanzable más cercana.
+
+Optimizaciones:
 
 - **Caché por clave de destino** con desalojo LRU (máx. 80 campos).
 - **Versión menor y mayor** de la rejilla: un edificio nuevo no invalida las rutas al instante (se reutilizan hasta 1,5 s), pero un cambio de geografía (puentes, rampas, islas en movimiento) sí.
-- **Presupuesto de tiempo por tick** (6 ms) y **radio máximo de búsqueda** (240 casillas).
+- **Presupuesto de tiempo por tick** (6 ms).
 - **Atajo de línea recta**: si el objetivo está cerca y la línea está despejada, no se calcula ningún campo.
 
 ### Combate
@@ -226,6 +235,7 @@ deriva/
 ├─ shared/                 Código común cliente/servidor
 │  ├─ defs.js              Reglas: modos, facciones, unidades, edificios, habilidades, counters
 │  ├─ mapgen.js            Generador de mapas determinista (semilla → mapa)
+│  ├─ formations.js        Formaciones: predefinidas, plantillas del jugador y trazo a mano
 │  └─ geom.js              Puentes, murallas y utilidades geométricas
 ├─ server/
 │  ├─ index.js             HTTP estático con gzip, WebSocket, latido, reinicio tras despliegue
@@ -253,6 +263,7 @@ deriva/
 │        ├─ fog.js         Niebla de guerra y minimapa
 │        ├─ input.js       Cámara RTS, selección, órdenes y modos de colocación
 │        ├─ hud.js         Interfaz de partida
+│        ├─ army.js        Escuadrones, panel de Ejército y editor de formaciones
 │        ├─ guide.js       Guía de primeros pasos
 │        └─ audio.js       Sonido sintetizado
 ├─ scripts/deploy.sh       Despliegue en el servidor

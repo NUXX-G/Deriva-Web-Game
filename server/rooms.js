@@ -2,7 +2,7 @@
 //  Salas, lobby y bucle de partida
 // =====================================================================
 import { Game } from './game/Game.js';
-import { MODES, MAX_PLAYERS, MIN_PLAYERS, FACTIONS, TICK_RATE, SNAP_EVERY, PLAYER_COLORS } from '../shared/defs.js';
+import { MODES, MAX_PLAYERS, MIN_PLAYERS, FACTIONS, TICK_RATE, SNAP_EVERY, PLAYER_COLORS, BOT_LEVELS } from '../shared/defs.js';
 import { register, login, logout, leaderboard, recordGame, accountView, byToken } from './accounts.js';
 
 const rooms = new Map();
@@ -76,7 +76,7 @@ export function handle(client, m) {
       const R = {
         code: code(), name: String(m.name || ('Sala de ' + client.name)).slice(0, 32),
         mode: MODES[m.mode] ? m.mode : 'normal', public: m.public !== false, host: client.id,
-        kind: ['rts'].includes(m.game) ? m.game : 'rts', teamsMode: 'ffa', teamsN: 2, opts: { startRes: 'normal', faros: true, diplomacy: false }, slots: [], state: 'lobby', game: null, timer: null, created: Date.now(),
+        kind: ['rts'].includes(m.game) ? m.game : 'rts', teamsMode: 'ffa', teamsN: 2, opts: { startRes: 'normal', faros: false, diplomacy: false }, slots: [], state: 'lobby', game: null, timer: null, created: Date.now(),
       };
       rooms.set(R.code, R);
       join(client, R);
@@ -103,7 +103,7 @@ export function handle(client, m) {
       if (m.faction && (FACTIONS[m.faction] || m.faction === 'random')) s.faction = m.faction;
       if (typeof m.team === 'number' && m.team >= 0 && m.team < MAX_PLAYERS) s.team = m.team;
       if (typeof m.color === 'number' && m.color >= 0 && m.color < PLAYER_COLORS.length && !r.slots.some((x) => x !== s && x.color === m.color)) s.color = m.color;
-      if (m.difficulty && s.bot) s.bot.difficulty = m.difficulty;
+      if (m.difficulty && s.bot && BOT_LEVELS[m.difficulty]) s.bot.difficulty = m.difficulty;
       if (!s.bot) s.ready = false;
       broadcastRoom(r);
       break;
@@ -137,7 +137,7 @@ export function handle(client, m) {
       const used = new Set(r.slots.map((s) => s.name));
       const name = BOT_NAMES.find((n) => !used.has('Bot ' + n)) || 'X';
       const facs = Object.keys(FACTIONS);
-      r.slots.push({ id: 'bot' + Math.random().toString(36).slice(2, 8), name: 'Bot ' + name, faction: facs[(Math.random() * 3) | 0], team: freeTeam(r), color: freeColor(r), ready: true, bot: { difficulty: m.difficulty || 'normal' } });
+      r.slots.push({ id: 'bot' + Math.random().toString(36).slice(2, 8), name: 'Bot ' + name, faction: facs[(Math.random() * 3) | 0], team: freeTeam(r), color: freeColor(r), ready: true, bot: { difficulty: BOT_LEVELS[m.difficulty] ? m.difficulty : 'normal' } });
       broadcastRoom(r);
       break;
     }

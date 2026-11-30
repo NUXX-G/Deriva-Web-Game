@@ -191,19 +191,24 @@ export class EntityView {
         if (sel || e.hp < e.maxHp || hover === e.id) bars.push([e.rx, y + (e.air ? 1.4 : 0.6 + 1.15 * vs * Math.max(0.8, e.radius * 1.3)), e.rz, e.hp / e.maxHp, Math.max(1.0, e.radius * 2.3), e]);
       } else if (e.kind === 'b') {
         const ghost = e.ghost;
-        const p = this.pool(ghost ? this.ghostPools : this.bldPools, e.faction + e.type, buildingGeo(e.faction, e.type), ghost ? this.ghostMat : this.teamMat, { cap: 8, shadow: this.q >= 1, receive: true });
+        const road = !!e.def?.road;
         const built = e.prog >= 100;
-        const sy = built ? 1 : 0.15 + 0.85 * (e.prog / 100);
-        _q.setFromAxisAngle(UP, (e.size % 2 ? 0 : 0));
-        _p.set(e.rx, 0, e.rz);
+        const type = e.def?.gate && e.open && built ? 'gate_open' : e.type;
+        const p = this.pool(ghost ? this.ghostPools : this.bldPools, e.faction + type, buildingGeo(e.faction, type), ghost ? this.ghostMat : this.teamMat, { cap: road ? 64 : 8, shadow: this.q >= 1 && !road, receive: true });
+        const sy = built || road ? 1 : 0.15 + 0.85 * (e.prog / 100);
+        let rot = 0;
+        if (e.def?.gate) rot = this.gateRot(e, W);
+        _q.setFromAxisAngle(UP, rot);
+        _p.set(e.rx, road && !built ? -0.03 : 0, e.rz);
         _s.set(1, sy, 1);
         _m.compose(_p, _q, _s);
         _c.set(W.color(e.owner));
-        if (!built) _c.multiplyScalar(0.7);
+        if (!built) _c.multiplyScalar(road ? 0.5 : 0.7);
         p.push(_m, _c);
         const sel = selected.has(e.id);
         if (sel || hover === e.id) this.ring(e.rx, e.rz, e.size * 0.72, 0.05, W, e, sel);
-        if (!ghost && (sel || e.hp < e.maxHp || hover === e.id || !built)) bars.push([e.rx, 1 + e.size * 0.9 * sy, e.rz, e.hp / e.maxHp, e.size * 0.9, e, built ? null : e.prog / 100]);
+        // los caminos solo muestran barra si están seleccionados (si no, serían cientos)
+        if (!ghost && (sel || hover === e.id || (!road && (e.hp < e.maxHp || !built)))) bars.push([e.rx, (road ? 0.4 : 1) + e.size * 0.9 * sy * (road ? 0 : 1), e.rz, e.hp / e.maxHp, e.size * 0.9, e, built ? null : e.prog / 100]);
       } else if (e.kind === 'r') {
         const pool = e.rtype === 'eter' ? (e.rich ? this.crystalRich : this.crystal) : this.mineral;
         const k = 0.6 + 0.4 * Math.min(1, e.amount / (e.rtype === 'eter' ? 2200 : 5000));
@@ -267,6 +272,22 @@ export class EntityView {
       this.marker.material.opacity = 1 - k;
       if (k >= 1) this.marker.visible = false;
     }
+  }
+
+  // la hoja de la puerta cierra el paso perpendicular a la muralla en la que está
+  gateRot(e, W) {
+    if (e.gRotT && this.time - e.gRotT < 2) return e.gRot;
+    e.gRotT = this.time;
+    const tx = Math.floor(e.x), tz = Math.floor(e.z);
+    let alongX = 0, alongZ = 0;
+    for (const o of W.ents.values()) {
+      if (o.kind !== 'b' || (o.type !== 'wall' && o.type !== 'gate') || o === e) continue;
+      const ox = Math.floor(o.x), oz = Math.floor(o.z);
+      if (oz === tz && Math.abs(ox - tx) === 1) alongX++;
+      if (ox === tx && Math.abs(oz - tz) === 1) alongZ++;
+    }
+    e.gRot = alongX > alongZ ? Math.PI / 2 : 0;
+    return e.gRot;
   }
 
   addCorpse(e, how) {

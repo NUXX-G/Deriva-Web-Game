@@ -2,8 +2,9 @@
 //  Entrada: cámara RTS, selección, órdenes, colocación
 // =====================================================================
 import * as THREE from 'three';
-import { buildingDef, bridgeCost, fmtCost, T, ABILITIES } from '../../../shared/defs.js';
+import { buildingDef, buildingName, bridgeCost, fmtCost, T, ABILITIES } from '../../../shared/defs.js';
 import { checkBridge, distPointSeg, wallLine } from '../../../shared/geom.js';
+import { simplifyPath, SHAPE_MAX_POINTS } from '../../../shared/formations.js';
 import { buildingGeo } from './models.js';
 import { AIR_Y } from './view.js';
 import { settings } from './scene.js';
@@ -45,7 +46,6 @@ export class Input {
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false };
     this.selected = new Set();
-    this.groups = {};
     this.lastGroupTap = { k: 0, t: 0 };
     this.mode = null;
     this.drag = null;
@@ -71,7 +71,13 @@ export class Input {
     this.wallGhost.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(40 * 3).fill(1), 3);
     this.wallGhost.visible = false;
     this.wallGhost.frustumCulled = false;
-    this.lineGhost = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 0.5), new THREE.MeshBasicMaterial({ color: '#7be38f', transparent: true, opacity: 0.6, depthWrite: false }));
+    // trazo de la formación dibujada a mano (clic derecho y arrastrar)
+    this.shapeBuf = new Float32Array(SHAPE_MAX_POINTS * 4 * 3);
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(this.shapeBuf, 3));
+    this.lineGhost = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: '#7be38f', transparent: true, opacity: 0.9, depthWrite: false }));
+    this.lineGhost.frustumCulled = false;
+    this.lineGhost.renderOrder = 5;
     this.lineGhost.visible = false;
     app.root.add(this.lineGhost);
     app.root.add(this.ghost, this.ghostFoot, this.bridgeLine, this.wallGhost);
@@ -208,15 +214,20 @@ export class Input {
       const k = this.camera.dist / innerHeight * 1.6;
       this.camera.goal.set(this.drag.t.x - (e.clientX - this.drag.x) * k, 0, this.drag.t.z - (e.clientY - this.drag.y) * k);
     } else if (this.drag.type === 'rline') {
+      // formación a mano alzada: se va guardando el trazo sobre el suelo
       const d = Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y);
-      const a = this.ground(this.drag.x, this.drag.y), b = this.ground(e.clientX, e.clientY);
-      if (d > 18 && a && b) {
-        const L = Math.hypot(b.x - a.x, b.z - a.z);
-        this.lineGhost.position.set((a.x + b.x) / 2, 0.15, (a.z + b.z) / 2);
-        this.lineGhost.scale.set(Math.max(0.3, L), 1, 1);
-        this.lineGhost.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-        this.lineGhost.visible = true;
-        this.drag.line = [a, b];
+      if (d > 18 || this.drag.pts) {
+        const g = this.ground(e.clientX, e.clientY);
+        if (!g) return;
+        if (!this.drag.pts) { const a = this.ground(this.drag.x, this.drag.y); this.drag.pts = a ? [[a.x, a.z]] : []; }
+        const pts = this.drag.pts, last = pts[pts.length - 1];
+        if (!last || Math.hypot(g.x - last[0], g.z - last[1]) > 0.35) pts.push([g.x, g.z]);
+        const simp = simplifyPath(pts, 0.5, SHAPE_MAX_POINTS * 4);
+        for (let i = 0; i < simp.length; i++) { this.shapeBuf[i * 3] = simp[i][0]; this.shapeBuf[i * 3 + 1] = 0.18; this.shapeBuf[i * 3 + 2] = simp[i][1]; }
+        const geo = this.lineGhost.geometry;
+        geo.attributes.position.needsUpdate = true;
+        geo.setDrawRange(0, simp.length);
+        this.lineGhost.visible = simp.length > 1;
       }
     } else if (this.drag.type === 'box') {
       const x0 = Math.min(this.drag.x, e.clientX), y0 = Math.min(this.drag.y, e.clientY);
@@ -231,11 +242,13 @@ export class Input {
     this.box.style.display = 'none';
     if (d && d.type === 'rline' && e.button === 2) {
       this.lineGhost.visible = false;
-      if (d.line) {
-        const [a, b] = d.line;
+      if (d.pts && d.pts.length > 1) {
+        const pts = simplifyPath(d.pts, 0.6, SHAPE_MAX_POINTS);
         const ids = this.myUnits().map((u) => u.id);
-        this.send({ k: 'line', ids, x1: a.x, z1: a.z, x2: b.x, z2: b.z, q: d.shift });
-        this.app.view.showMarker((a.x + b.x) / 2, (a.z + b.z) / 2, '#7be38f');
+        const f = this.app.army.formPayload(ids);
+        this.send({ k: 'shape', ids, pts, q: d.shift, fs: f.fs || 1 });
+        const m = pts[Math.floor(pts.length / 2)];
+        this.app.view.showMarker(m[0], m[1], '#7be38f');
         sfx('move');
       } else this.smartCommand(e.clientX, e.clientY, d.shift);
       return;
@@ -332,7 +345,7 @@ export class Input {
       if (!g) return;
       const y = units.every((u) => u.air) ? AIR_Y : 0;
       const gp = y ? this.ground(sx, sy, y) || g : g;
-      this.send({ k: 'move', ids, x: gp.x, z: gp.z, q });
+      this.send({ k: 'move', ids, x: gp.x, z: gp.z, q, ...this.app.army.formPayload(ids) });
       this.app.view.showMarker(gp.x, gp.z, '#7be38f'); sfx('move');
       return;
     }
@@ -367,9 +380,10 @@ export class Input {
       const tx = Math.floor(g.x), tz = Math.floor(g.z);
       if (!m.start) { m.start = [tx, tz]; sfx('click'); return; }
       const ws = units.filter((u) => u.def.worker).map((u) => u.id);
-      const chk = this.wallCheck(m.start[0], m.start[1], tx, tz);
+      const chk = this.wallCheck(m.start[0], m.start[1], tx, tz, m.b);
       if (!chk.ok) { this.app.toast(chk.reason); sfx('err'); return; }
-      this.send({ k: 'walls', ids: ws, x1: m.start[0], z1: m.start[1], x2: tx, z2: tz, q: shift });
+      this.send({ k: 'walls', b: m.b || 'wall', ids: ws, x1: m.start[0], z1: m.start[1], x2: tx, z2: tz, q: shift });
+      if (m.b === 'road') this.app.terrain.clearDecor(Math.min(m.start[0], tx), Math.min(m.start[1], tz), Math.abs(tx - m.start[0]) + 1, Math.abs(tz - m.start[1]) + 1);
       sfx('place');
       if (shift) m.start = [tx, tz]; else this.setMode(null);
       return;
@@ -399,7 +413,7 @@ export class Input {
         this.send({ k: 'attack', ids, target: t.id, q: shift });
         this.app.view.showMarker(t.x, t.z, '#ff6b5e');
       } else if (g) {
-        this.send({ k: 'move', ids, x: g.x, z: g.z, q: shift, am: m.type === 'amove' });
+        this.send({ k: 'move', ids, x: g.x, z: g.z, q: shift, am: m.type === 'amove', ...this.app.army.formPayload(ids) });
         this.app.view.showMarker(g.x, g.z, m.type === 'amove' ? '#ff6b5e' : '#7be38f');
       }
       sfx(m.type === 'amove' ? 'attack' : 'move');
@@ -439,12 +453,12 @@ export class Input {
     }
   }
 
-  wallCheck(x1, z1, x2, z2) {
+  wallCheck(x1, z1, x2, z2, type = 'wall') {
     const W = this.world;
     const tiles = wallLine(x1, z1, x2, z2).slice(0, 40);
-    const def = buildingDef(W.faction, 'wall');
+    const def = buildingDef(W.faction, type);
     const ok = tiles.map(([x, z]) => {
-      const why = W.placeCheck('wall', x, z);
+      const why = W.placeCheck(type, x, z);
       return !why || why.startsWith('No tienes');
     });
     const n = ok.filter(Boolean).length;
@@ -483,24 +497,25 @@ export class Input {
       e.preventDefault();
       return;
     }
-    // grupos
-    if (/^[1-9]$/.test(k)) {
+    // escuadrones (grupos con nombre y formación; panel en F3)
+    const digit = /^Digit[1-9]$/.test(e.code) ? e.code.slice(5) : /^[1-9]$/.test(k) ? k : null;
+    if (digit) {
+      const army = this.app.army;
       if (e.ctrlKey || e.metaKey) {
-        this.groups[k] = [...this.selected].filter((id) => this.world.ents.get(id)?.owner === this.world.me);
-        this.app.toast('Grupo ' + k + ' asignado (' + this.groups[k].length + ')', true);
-      } else if (e.shiftKey && this.groups[k]) {
-        this.groups[k] = [...new Set([...this.groups[k], ...this.selected])];
-      } else if (this.groups[k]) {
-        const ids = this.groups[k].filter((id) => this.world.ents.has(id));
-        this.groups[k] = ids;
-        this.select(ids);
+        const s = army.assign(digit, [...this.selected], e.shiftKey);
+        this.app.toast((e.shiftKey ? 'Añadidas al ' : '') + s.name + ' (' + s.ids.length + ')', true);
+      } else if (e.shiftKey && army.squad(digit)) {
+        army.assign(digit, [...this.selected], true);
+      } else if (army.aliveIds(digit).length) {
+        this.select(army.aliveIds(digit));
         const now = performance.now();
-        if (this.lastGroupTap.k === k && now - this.lastGroupTap.t < 400) this.centerOnSelection();
-        this.lastGroupTap = { k, t: now };
+        if (this.lastGroupTap.k === digit && now - this.lastGroupTap.t < 400) this.centerOnSelection();
+        this.lastGroupTap = { k: digit, t: now };
       }
       e.preventDefault();
       return;
     }
+    if (k === 'f3') { this.app.army.toggle(); e.preventDefault(); return; }
     if (this.app.hud.onKey(k, e)) { e.preventDefault(); return; }
     if (k === ' ') { this.app.jumpToAlert(); e.preventDefault(); return; }
     if (k === 'i') { this.app.selectIdleWorker(); e.preventDefault(); return; }
@@ -596,7 +611,7 @@ export class Input {
       if (!g) return;
       const tx = Math.floor(g.x), tz = Math.floor(g.z);
       const [sx, sz] = m.start || [tx, tz];
-      const chk = this.wallCheck(sx, sz, tx, tz);
+      const chk = this.wallCheck(sx, sz, tx, tz, m.b);
       const mm = new THREE.Matrix4(), col = new THREE.Color();
       chk.tiles.forEach(([x, z], i) => {
         this.wallGhost.setMatrixAt(i, mm.makeTranslation(x + 0.5, 0.6, z + 0.5));
@@ -606,7 +621,8 @@ export class Input {
       this.wallGhost.instanceMatrix.needsUpdate = true;
       if (this.wallGhost.instanceColor) this.wallGhost.instanceColor.needsUpdate = true;
       this.wallGhost.visible = true;
-      this.app.hud.cursorTip(!m.start ? 'Muralla, paso 1 de 2: clic donde empieza' : chk.ok ? `Paso 2 de 2: clic para levantar ${chk.n} tramos · Coste ${fmtCost(chk.cost)} (tienes ${this.world.res.m} Mineral) · Mayús encadena` : chk.reason, !chk.ok && !!m.start);
+      const what = buildingName(this.world.faction, m.b || 'wall');
+      this.app.hud.cursorTip(!m.start ? `${what}, paso 1 de 2: clic donde empieza` : chk.ok ? `Paso 2 de 2: clic para ${m.b === 'road' ? 'trazar' : 'levantar'} ${chk.n} tramos · Coste ${fmtCost(chk.cost)} (tienes ${this.world.res.m} Mineral) · Mayús encadena` : chk.reason, !chk.ok && !!m.start);
     } else if (m && m.type === 'ping') {
       this.app.hud.cursorTip('Señal: haz clic en el mapa para avisar a tus aliados');
     } else if (m && m.type === 'ability') {

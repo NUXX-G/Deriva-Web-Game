@@ -3,8 +3,10 @@
 // =====================================================================
 import {
   UNITS, RESEARCH, FACTIONS, MODES, PLAYER_COLORS, FACTION_BUILDINGS, RES, FARO, ABILITIES, TRADE, HERO_XP, ATK_TYPES, ARMOR_TYPES, counterText,
-  buildingDef, buildingName, trainList, fmtCost, fmtTime, canAfford, heroLevel,
+  buildingDef, buildingName, trainList, fmtCost, fmtTime, canAfford, heroLevel, LINE_BUILDINGS, DEMOLISH_REFUND,
 } from '../../../shared/defs.js';
+import { FORMATIONS, FORMATION_KEYS } from '../../../shared/formations.js';
+import { loadCustomFormations, formationLabel } from './army.js';
 import { settings } from './scene.js';
 import { sfx } from './audio.js';
 
@@ -33,6 +35,12 @@ export const ICON = {
   help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 2-2.5 2-2.5 4M12 17v.5" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
   menu: '<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2"/></svg>',
   research: '<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 10a2 2 0 002 3h10a2 2 0 002-3l-5-10V3" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+  army: '<svg viewBox="0 0 24 24"><path d="M4 20l6-6M14 4h6v6l-8 8-4-4z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 4l5 5M3 9V4h5" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+  formation: '<svg viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="15.5" cy="12" r="2"/><circle cx="12" cy="18" r="2"/></g></svg>',
+  demolish: '<svg viewBox="0 0 24 24"><path d="M4 20h16M6 20v-6l4-3 4 3v6M14 9l5-5M16 4h3v3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 7l1-2M11 6V3" stroke="currentColor" stroke-width="1.6"/></svg>',
+  gateAuto: '<svg viewBox="0 0 24 24"><path d="M4 21V5h16v16M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 15l4-6 4 6" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+  gateOpen: '<svg viewBox="0 0 24 24"><path d="M4 21V5M20 21V5M4 5h16" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 21l9-3h7" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+  gateClosed: '<svg viewBox="0 0 24 24"><path d="M4 21V5h16v16z" stroke="currentColor" stroke-width="2" fill="none"/><path d="M8 5v16M12 5v16M16 5v16M4 12h16" stroke="currentColor" stroke-width="1.5"/></svg>',
 };
 const ERA_ICON = (n) => `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="none" stroke="#d8b46a" stroke-width="2.5"/><text x="24" y="31" font-size="20" font-family="Josefin Sans" font-weight="700" fill="#d8b46a" text-anchor="middle">${'I'.repeat(n)}</text></svg>`;
 const UPG_PATH = {
@@ -109,6 +117,7 @@ export class Hud {
       <div class="breath glass" id="h-breath" style="display:none"></div>
       <div class="top-right">
         <button class="icon-btn" id="h-idle" data-tip="idle" aria-label="Obreros ociosos" style="width:auto;padding:0 10px;gap:6px;display:flex">${ICON.worker}<b id="h-idlen">0</b></button>
+        <button class="icon-btn" id="h-army" data-tip="army" aria-label="Ejército">${ICON.army}</button>
         <button class="icon-btn" id="h-diplo" data-tip="diplo" aria-label="Diplomacia">${ICON.diplo}</button>
         <button class="icon-btn" id="h-score" data-tip="score" aria-label="Marcador">${ICON.score}</button>
         <button class="icon-btn" id="h-help" data-tip="help" aria-label="Ayuda">${ICON.help}</button>
@@ -131,8 +140,9 @@ export class Hud {
       era: '<h4>Era</h4><p>Avanza de Era desde tu Núcleo para desbloquear unidades y edificios más potentes.</p>',
       time: '<h4>Tiempo</h4><p>' + (mode.duration ? 'Al llegar a ' + fmtTime(mode.duration) + ' gana el equipo con más Gloria.' : 'Modo sin límite de tiempo.') + '</p>',
       drift: '<h4>La Deriva</h4><p>Las islas errantes giran alrededor del centro. Mientras están <b>ancladas</b>, unas rampas brillantes las conectan con las islas vecinas. Cuando empiezan a <b>derivar</b> las rampas desaparecen: lo que haya encima cae al abismo, y lo que esté sobre la isla viaja con ella.</p>',
-      faros: '<h4>Faros</h4><p>Captura la mayoría de los Faros (' + this.w.init.faroNeed + ') y mantenlos ' + fmtTime(mode.faroHold) + ' para ganar. Cada Faro da Éter y Gloria a su dueño. Se capturan con tropas cerca y sin enemigos.</p>',
+      faros: '<h4>Faros</h4><p>Cada Faro capturado da <b>Éter y Mineral</b> sin parar (el Gran Faro del centro, el doble) y cada ' + FARO.condenseEvery + ' s condensa a su lado un <b>cristal rico</b> que tus obreros pueden recoger. Se capturan con tropas cerca y sin enemigos.' + (this.w.init.opts?.faros ? ' En esta partida también dan la victoria: domina ' + this.w.init.faroNeed + ' Faros durante ' + fmtTime(mode.faroHold) + '.' : ' En esta partida no dan la victoria: solo gana el último en pie.') + '</p>',
       idle: '<h4>Obreros ociosos</h4><p>Obreros sin nada que hacer. Clic (o tecla <span class="kbd">I</span>) para seleccionar uno.</p>',
+      army: '<h4>Ejército</h4><p>Escuadrones con nombre y formación, organización automática por funciones y editor de formaciones. Tecla <span class="kbd">F3</span>.</p>',
       diplo: '<h4>Diplomacia</h4><p>Mira quién es aliado o enemigo, propón o acepta pactos, rómpelos y envía recursos a tus aliados. Alt + clic (o G) en el mapa manda una señal a tu equipo.</p>',
       score: '<h4>Marcador</h4><p>Gloria por equipo y estado de los jugadores. Mantén pulsado <span class="kbd">Tab</span>.</p>',
       help: '<h4>Cómo se juega</h4><p>Manual completo. Tecla <span class="kbd">F1</span>.</p>',
@@ -151,6 +161,7 @@ export class Hud {
       const c = this.cells[+b.dataset.ci]; if (c) this.exec(c, e.shiftKey);
     });
     this.$('h-idle').onclick = () => app.selectIdleWorker();
+    this.$('h-army').onclick = () => app.army.toggle();
     this.$('h-score').onclick = () => app.toggleScore();
     this.$('h-diplo').onclick = () => app.openDiplomacy();
     this.$('h-help').onclick = () => app.openHelp();
@@ -175,7 +186,7 @@ export class Hud {
       if (e.button === 0) { miniDrag = true; app.input.camera.jump(x, z); mini.setPointerCapture(e.pointerId); }
       else if (e.button === 2) {
         const units = app.input.myUnits();
-        if (units.length) { app.cmd({ k: 'move', ids: units.map((u) => u.id), x, z, q: e.shiftKey }); sfx('move'); }
+        if (units.length) { const ids = units.map((u) => u.id); app.cmd({ k: 'move', ids, x, z, q: e.shiftKey, ...app.army.formPayload(ids) }); sfx('move'); }
       }
     });
     mini.addEventListener('pointermove', (e) => { if (miniDrag) { const [x, z] = miniPos(e); app.input.camera.jump(x, z); } });
@@ -260,21 +271,41 @@ export class Hud {
     const cells = new Array(15).fill(null);
     const mode = inp.mode;
     if (units.length && this.sub === 'build') {
-      const keys = 'qwertasdfg';
+      const keys = 'qwertasdfgzxcv';
       FACTION_BUILDINGS[fac].forEach((k, i) => {
         const d = buildingDef(fac, k);
         let req = null;
         if (d.era > r.era) req = 'Requiere Era ' + ROMAN[d.era];
         else if (d.req && !W.myBuilt(d.req)) req = 'Requiere ' + buildingName(fac, d.req) + ' terminado';
         const trains = trainList(fac, k).map((u) => UNITS[u].name);
+        const line = LINE_BUILDINGS.has(k);
         cells[i] = {
           key: keys[i], img: this.icons['b_' + fac + '_' + k], title: buildingName(fac, k), cost: d.cost, time: d.time / MODES[W.init.mode].buildMult,
-          desc: esc(d.desc) + (trains.length ? '<br><b>Entrena:</b> ' + trains.join(', ') : ''), stats: `Tamaño ${d.size}×${d.size} · Vida ${d.hp}${d.pop ? ' · +' + d.pop + ' población' : ''}`,
-          req, dis: !!req, poor: !canAfford(r, d.cost), active: (mode?.type === 'place' && mode.b === k) || (k === 'wall' && mode?.type === 'walls'),
-          run: () => { inp.setMode(k === 'wall' ? { type: 'walls', start: null } : { type: 'place', b: k }); },
+          desc: esc(d.desc) + (trains.length ? '<br><b>Entrena:</b> ' + trains.join(', ') : ''), stats: line ? `Por tramo · Vida ${d.hp}` : `Tamaño ${d.size}×${d.size} · Vida ${d.hp}${d.pop ? ' · +' + d.pop + ' población' : ''}`,
+          req, dis: !!req, poor: !canAfford(r, d.cost), active: (mode?.type === 'place' && mode.b === k) || (line && mode?.type === 'walls' && (mode.b || 'wall') === k),
+          run: () => { inp.setMode(line ? { type: 'walls', b: k, start: null } : { type: 'place', b: k }); },
         };
       });
       cells[14] = { key: 'escape', label: 'Esc', svg: ICON.back, title: 'Volver', desc: 'Vuelve a las órdenes del obrero.', run: () => this.back() };
+      return cells;
+    }
+    if (units.length && this.sub === 'form') {
+      const ids = units.map((u) => u.id);
+      const army = app.army;
+      const sq = army.matchSelection(ids);
+      const cur = sq ? army.squad(sq).fm : army.selForm?.fm || null;
+      const keys = 'qwertasdfgzxc';
+      const opts = [[null, 'Sin formación', 'Cada unidad va a su ritmo, en bloque. Lo de siempre.'], ...FORMATION_KEYS.map((k) => [k, FORMATIONS[k].name, FORMATIONS[k].desc])];
+      for (const f of loadCustomFormations().slice(0, keys.length - opts.length)) opts.push(['custom:' + f.id, f.name, 'Tu formación (' + f.cells.length + ' huecos).']);
+      opts.forEach(([fm, name, desc], i) => {
+        cells[i] = {
+          key: keys[i], svg: ICON.formation, title: name, active: cur === fm,
+          desc: esc(desc) + (fm ? '<br><span style="color:#8590b3">Las órdenes de movimiento usarán esta formación y la tropa marchará unida, al paso del más lento.' + (sq ? ' Se guarda en el escuadrón ' + sq + '.' : '') + '</span>' : ''),
+          run: () => { army.setFormation(ids, fm); this.back(); },
+        };
+      });
+      cells[13] = { key: 'v', svg: ICON.build, title: 'Editor de formaciones', desc: 'Diseña tu propia formación en un plano y guárdala.', run: () => { this.back(); army.openEditor(); } };
+      cells[14] = { key: 'escape', label: 'Esc', svg: ICON.back, title: 'Volver', desc: 'Vuelve a las órdenes.', run: () => this.back() };
       return cells;
     }
     if (units.length) {
@@ -302,6 +333,16 @@ export class Hud {
         };
       }
       if (anyAtk && workers.length < units.length) cells[4] = { key: 't', svg: ICON.patrol, title: 'Patrullar', desc: 'Haz clic en un punto: las unidades irán y volverán sin parar, atacando a lo que encuentren.', active: mode?.type === 'patrol', run: () => inp.setMode({ type: 'patrol' }) };
+      if (units.length > 1) {
+        const ids = units.map((u) => u.id);
+        const sq = app.army.matchSelection(ids);
+        const fm = sq ? app.army.squad(sq).fm : app.army.selForm?.fm;
+        cells[8] = {
+          key: 'f', svg: ICON.formation, title: 'Formación: ' + formationLabel(fm),
+          desc: 'Elige cómo se colocan y marchan estas tropas: línea, cuña, columna, círculo… o una tuya del editor. También puedes <b>dibujarla</b>: arrastra con el botón derecho.' + (sq ? '<br><span style="color:#8590b3">Escuadrón ' + sq + ' (' + esc(app.army.squad(sq).name) + ')</span>' : ''),
+          run: () => { this.sub = 'form'; this.refreshCard(); sfx('click'); },
+        };
+      }
       // habilidades
       const abs = [];
       for (const u of units) for (const k of u.def.abilities || []) if (!abs.includes(k)) abs.push(k);
@@ -324,13 +365,34 @@ export class Hud {
       });
       return cells;
     }
+    // puente propio seleccionado: se puede demoler (¡lo que haya encima cae!)
+    if (!units.length && !blds.length && inp.selected.size === 1) {
+      const br = W.ents.get([...inp.selected][0]);
+      if (br && br.kind === 'br' && br.owner === W.me) {
+        cells[14] = this.demolishCell([br], 'el puente', 'Lo que esté encima caerá al abismo.');
+        return cells;
+      }
+    }
     if (blds.length) {
       const b = blds[0];
       const same = blds.filter((x) => x.type === b.type);
       if (b.prog < 100) {
-        cells[14] = { key: 'escape', label: 'Esc', svg: ICON.cancel, title: 'Cancelar construcción', desc: 'Derriba la obra y recupera el 75% del coste.', run: () => { app.cmd({ k: 'cancelSite', id: b.id }); sfx('click'); } };
+        const sites = blds.filter((x) => x.prog < 100);
+        cells[14] = { key: 'escape', label: 'Esc', svg: ICON.cancel, title: sites.length > 1 ? 'Cancelar ' + sites.length + ' obras' : 'Cancelar construcción', desc: 'Derriba la obra y recupera el 75% del coste.', run: () => { app.cmd({ k: 'demolish', ids: sites.map((x) => x.id) }); sfx('click'); } };
         return cells;
       }
+      // demoler: todos los edificios propios seleccionados del mismo tipo
+      const built = same.filter((x) => x.prog >= 100);
+      cells[14] = this.demolishCell(built, built.length > 1 ? built.length + ' ' + buildingName(fac, b.type) : buildingName(fac, b.type), b.type === 'core' ? '¡Cuidado! Si te quedas sin Núcleos tienes poco tiempo para levantar otro.' : '');
+      if (b.def.gate) {
+        const gm = b.gmode || 'auto';
+        const gate = (mode, key, svg, title, desc) => ({ key, svg, title, desc, active: gm === mode, run: () => { app.cmd({ k: 'gate', ids: same.map((x) => x.id), mode }); sfx('click'); } });
+        cells[0] = gate('auto', 'q', ICON.gateAuto, 'Automática', 'Se abre sola cuando llegan tus tropas y se cierra si hay enemigos cerca. Es el modo por defecto.');
+        cells[1] = gate('open', 'w', ICON.gateOpen, 'Siempre abierta', 'La hoja se queda bajada: pasa cualquiera, también el enemigo.');
+        cells[2] = gate('closed', 'e', ICON.gateClosed, 'Siempre cerrada', 'No pasa nadie, ni siquiera tus tropas. Útil para sellar la base durante un asedio.');
+        return cells;
+      }
+      if (b.def.road || b.type === 'wall') return cells;
       const keys = 'qwert';
       trainList(fac, b.type).forEach((k, i) => {
         const d = UNITS[k];
@@ -377,6 +439,35 @@ export class Hud {
       return cells;
     }
     return cells;
+  }
+
+  // botón de demoler con confirmación (segunda pulsación en 3 s)
+  demolishCell(list, what, warn) {
+    const app = this.app, W = this.w;
+    let back = 0;
+    for (const e of list) {
+      const cost = e.kind === 'br' ? { e: 0, m: 0 } : e.def.cost;
+      back += Math.floor((cost.e + cost.m) * DEMOLISH_REFUND * (e.hp / e.maxHp));
+    }
+    const armed = this.demolishArm && performance.now() - this.demolishArm.t < 3000 && this.demolishArm.sig === list.map((e) => e.id).join(',');
+    return {
+      key: 'delete', label: 'Supr', svg: ICON.demolish, title: armed ? '¿Seguro? Pulsa otra vez' : 'Demoler ' + what, active: armed,
+      desc: 'Derriba ' + esc(what) + ' y recuperas parte del coste (la mitad, según la vida que le quede' + (back ? ': unos ' + back + ' recursos' : '') + '). Pulsa dos veces para confirmar.' + (warn ? '<br><span style="color:#ff9b91">' + esc(warn) + '</span>' : ''),
+      run: () => {
+        const sig = list.map((e) => e.id).join(',');
+        if (this.demolishArm && this.demolishArm.sig === sig && performance.now() - this.demolishArm.t < 3000) {
+          this.demolishArm = null;
+          app.cmd({ k: 'demolish', ids: list.map((e) => e.id) });
+          sfx('boom', 0.4);
+        } else {
+          this.demolishArm = { sig, t: performance.now() };
+          app.toast('Pulsa otra vez Demoler (Supr) para confirmar', true);
+          sfx('click');
+          setTimeout(() => this.refreshCard(true), 3050);
+        }
+        this.refreshCard(true);
+      },
+    };
   }
 
   heroBusy() {
@@ -454,7 +545,7 @@ export class Hud {
       return;
     }
     const e = ents[0];
-    let sig = e.id + ':' + Math.ceil(e.hp) + ':' + (e.prog ?? '') + ':' + JSON.stringify(e.queue || '') + ':' + (e.amount ?? '') + ':' + (e.carry ?? '') + (e.ownerTeam ?? '') + W.res.weapons + W.res.armor + ':' + (e.lvl || '') + ':' + (W.res.heroXp || 0) + ':' + (e.mask || 0);
+    let sig = e.id + ':' + Math.ceil(e.hp) + ':' + (e.prog ?? '') + ':' + JSON.stringify(e.queue || '') + ':' + (e.amount ?? '') + ':' + (e.carry ?? '') + (e.ownerTeam ?? '') + W.res.weapons + W.res.armor + ':' + (e.lvl || '') + ':' + (W.res.heroXp || 0) + ':' + (e.mask || 0) + ':' + (e.open ? 1 : 0) + (e.gmode || '');
     if (sig === this.lastSelSig) return;
     this.lastSelSig = sig;
     const owner = W.P.get(e.owner);
@@ -483,6 +574,7 @@ export class Hud {
           return `<div class="q res" data-q="${i}" data-b="${e.id}" title="Cancelar ${esc(R.name)}">${esc(R.name)}${i === 0 ? `<span class="p" style="width:${p}%"></span>` : ''}</div>`;
         }).join('')}<span class="stats">Clic para cancelar y recuperar el coste</span></div>`;
       }
+      if (e.def.gate && e.prog >= 100) extra = `<div class="stats"><span>Estado: <b>${e.open ? 'abierta' : 'cerrada'}</b></span><span>Modo: <b>${{ auto: 'automático', open: 'siempre abierta', closed: 'siempre cerrada' }[e.gmode || 'auto']}</b></span></div>`;
       box.innerHTML = `<div class="portrait"><img src="${this.icons['b_' + e.faction + '_' + e.type]}" alt=""></div><div class="info">
         <h3>${esc(buildingName(e.faction, e.type))}</h3><div class="role">${ownerTxt}${FACTIONS[e.faction].name}${e.ghost ? ' · visto por última vez' : ''}</div>
         ${hp(e.hp, e.maxHp)}${extra}${!extra || e.prog >= 100 && !(e.queue && e.queue.length) ? `<p>${esc(d.desc)}</p>` : ''}</div>`;
@@ -495,7 +587,7 @@ export class Hud {
       const op = W.players.find((p) => p.team === e.ownerTeam);
       box.innerHTML = `<div class="portrait">${ICON.faro.replace('<svg', '<svg style="width:76px;height:76px"')}</div><div class="info">
         <h3>Faro</h3><div class="role">${op ? 'Controlado por ' + (W.players.filter((p) => p.team === e.ownerTeam).map((p) => esc(p.name)).join(' y ')) : 'Neutral'} · ${e.prog}%${e.contested ? ' · ¡en disputa!' : ''}</div>
-        <p>Lleva tropas dentro del círculo y mantén fuera a los enemigos para capturarlo. Da <b>${FARO.eterPerSec} Éter/s</b>, visión y Gloria. Si tu equipo controla ${W.init.faroNeed} Faros durante ${fmtTime(MODES[W.init.mode].faroHold)}, gana.</p></div>`;
+        <p>Lleva tropas dentro del círculo y mantén fuera a los enemigos para capturarlo. Da <b>${(FARO.eterPerSec * (e.central ? FARO.centralMult : 1)).toFixed(1)} Éter/s y ${(FARO.mineralPerSec * (e.central ? FARO.centralMult : 1)).toFixed(1)} Mineral/s</b>, visión y cada ${FARO.condenseEvery} s condensa un cristal rico a su lado.${W.init.opts?.faros ? ` Si tu equipo controla ${W.init.faroNeed} Faros durante ${fmtTime(MODES[W.init.mode].faroHold)}, gana.` : ''}</p></div>`;
     } else if (e.kind === 'br') {
       box.innerHTML = `<div class="portrait">${ICON.bridge.replace('<svg', '<svg style="width:70px;height:70px;color:#d8b46a"')}</div><div class="info">
         <h3>Puente</h3><div class="role">${ownerTxt}${e.prog < 100 ? 'En construcción ' + e.prog + '%' : 'Terminado'}</div>${hp(e.hp, e.maxHp)}

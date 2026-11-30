@@ -74,7 +74,9 @@ export class World {
           if (isNew || Math.abs(e.x - a[4]) > 3 || Math.abs(e.z - a[5]) > 3) { e.rx = a[4]; e.rz = a[5]; }
           e.px = e.rx; e.pz = e.rz; e.t0 = now;
           e.x = a[4]; e.z = a[5]; e.hp = a[6]; e.prog = a[7]; e.maxHp = a[8];
-          e.queue = a[9] || null; e.rally = a[10] || null;
+          const fl = a[9] || 0;
+          if (e.def.gate) { e.open = !!(fl & 1); e.gmode = ['auto', 'open', 'closed'][(fl >> 1) & 3] || 'auto'; }
+          e.queue = a[10] || null; e.rally = a[11] || null;
           break;
         }
         case 'r': {
@@ -84,7 +86,7 @@ export class World {
           e.x = a[3]; e.z = a[4]; e.amount = a[5]; e.rich = !!a[6]; e.size = a[7];
           break;
         }
-        case 'f': e.x = e.rx = a[2]; e.z = e.rz = a[3]; e.ownerTeam = a[4]; e.prog = a[5]; e.capTeam = a[6]; e.contested = !!a[7]; e.size = 3; break;
+        case 'f': e.x = e.rx = a[2]; e.z = e.rz = a[3]; e.ownerTeam = a[4]; e.prog = a[5]; e.capTeam = a[6]; e.contested = !!a[7]; e.size = 3; e.central = Math.hypot(e.x - this.map.cx, e.z - this.map.cz) < 4; break;
         case 'br': {
           const wasBuilt = e.prog >= 100;
           e.owner = a[2]; e.x1 = a[3]; e.z1 = a[4]; e.x2 = a[5]; e.z2 = a[6]; e.hp = a[7]; e.prog = a[8]; e.maxHp = a[9];
@@ -170,15 +172,21 @@ export class World {
     return T.VOID;
   }
 
-  occupied(tx, tz, size) {
+  // ¿qué ocupa ese rectángulo? null = libre · 'road' = solo caminos · 'ownwall' = solo tu muralla · true = otra cosa
+  occupant(tx, tz, size) {
+    let what = null;
     for (const e of this.ents.values()) {
       if (e.kind !== 'b' && e.kind !== 'r' && e.kind !== 'f') continue;
       const s = e.size || 1;
       const ex = Math.round(e.x - s / 2), ez = Math.round(e.z - s / 2);
-      if (tx < ex + s && tx + size > ex && tz < ez + s && tz + size > ez) return true;
+      if (!(tx < ex + s && tx + size > ex && tz < ez + s && tz + size > ez)) continue;
+      if (e.kind === 'b' && e.def?.road) { what = what || 'road'; continue; }
+      if (e.kind === 'b' && e.type === 'wall' && e.owner === this.me) { if (what !== true) what = 'ownwall'; continue; }
+      return true;
     }
-    return false;
+    return what;
   }
+  occupied(tx, tz, size) { return this.occupant(tx, tz, size) === true; }
 
   placeCheck(type, tx, tz) {
     const def = buildingDef(this.faction, type);
@@ -192,7 +200,10 @@ export class World {
       if (err === null) err = ei; else if (err !== ei) return 'Debe estar sobre una sola isla';
     }
     if (err >= 0 && this.drift.phase === 1) return 'No puedes construir en una isla a la deriva mientras se mueve';
-    if (this.occupied(tx, tz, def.size)) return 'Hay algo en medio';
+    const occ = this.occupant(tx, tz, def.size);
+    if (occ === true) return 'Hay algo en medio';
+    if (occ === 'ownwall' && !def.gate) return 'Hay algo en medio';
+    if (occ === 'road' && def.road) return 'Ya hay un camino ahí';
     if (def.era > this.res.era) return 'Necesitas la Era ' + 'I'.repeat(def.era);
     if (this.res.e < def.cost.e) return 'No tienes suficiente Éter';
     if (this.res.m < def.cost.m) return 'No tienes suficiente Mineral';

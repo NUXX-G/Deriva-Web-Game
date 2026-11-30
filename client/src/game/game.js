@@ -11,6 +11,7 @@ import { Fog, Minimap } from './fog.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { Guide } from './guide.js';
+import { Army } from './army.js';
 import { settings } from './scene.js';
 import { sfx } from './audio.js';
 import { renderIcons, unitGeo, buildingGeo } from './models.js';
@@ -49,6 +50,7 @@ export class GameClient {
     this.layer = document.createElement('div');
     this.layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
     ui.appendChild(this.layer);
+    this.army = new Army(this);
     this.input = new Input(this);
     this.hud = new Hud(this, this.layer);
     this.guide = new Guide(this, this.hud.$('h-guide'));
@@ -65,7 +67,8 @@ export class GameClient {
     const mode = MODES[init.mode];
     const fac = FACTIONS[W.faction];
     setTimeout(() => {
-      this.hud.banner(`<b>${fac.name}</b> · ${mode.name}<small>${mode.duration ? 'Duración ' + fmtTime(mode.duration) + ' · ' : ''}Domina ${init.faroNeed} Faros o destruye todos los Núcleos enemigos</small>`, 6500);
+      const goal = init.opts?.faros ? `Sé el último en pie o domina ${init.faroNeed} Faros` : 'Sé el último en pie: destruye todos los Núcleos enemigos. Los Faros dan recursos';
+      this.hud.banner(`<b>${fac.name}</b> · ${mode.name}<small>${mode.duration ? 'Duración ' + fmtTime(mode.duration) + ' · ' : ''}${goal}</small>`, 6500);
     }, 300);
     this.hud.refreshCard(true);
   }
@@ -152,6 +155,7 @@ export class GameClient {
   guideFlag(f) { this.guide.flag(f); }
 
   onSelection() {
+    this.army.onSelectionChanged();
     this.hud.sub = null;
     this.hud.lastSelSig = '';
     this.hud.refreshCard();
@@ -352,6 +356,7 @@ export class GameClient {
   }
 
   dispose() {
+    this.army.close();
     this.input.dispose();
     this.hud.dispose();
     this.layer.remove();

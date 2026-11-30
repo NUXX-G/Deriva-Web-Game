@@ -1,5 +1,9 @@
 // =====================================================================
-//  Rejilla de navegación + flow fields (Dijkstra octil)
+//  Rejilla de navegación + flow fields (Dijkstra octil con costes)
+//  - Coste por casilla: más caro junto a obstáculos y bordes (las rutas
+//    van por el centro de los pasillos) y más barato sobre los caminos.
+//  - Las puertas abiertas ocupan casilla (no se puede construir) pero
+//    se pueden atravesar.
 // =====================================================================
 import { T } from '../../shared/defs.js';
 
@@ -8,6 +12,9 @@ const DIRS = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
   [1, 1, SQ2], [-1, 1, SQ2], [1, -1, SQ2], [-1, -1, SQ2],
 ];
+// coste extra según la distancia (en casillas) al obstáculo más cercano
+const CLEAR_COST = [1, 1.5, 1.14, 1.03];
+export const ROAD_COST = 0.6;
 
 class Heap {
   constructor() { this.k = []; this.v = []; }
@@ -49,8 +56,12 @@ export class Grid {
     this.base = new Uint8Array(baseTiles);   // terreno estático (vacío/tierra/puente)
     this.terr = new Uint8Array(S * S);       // terreno efectivo (con errantes y rampas)
     this.errIdx = new Int8Array(S * S).fill(-1); // índice de isla errante o -1
-    this.occ = new Int32Array(S * S);        // id de entidad que bloquea
+    this.occ = new Int32Array(S * S);        // id de entidad que ocupa la casilla
+    this.pass = new Uint8Array(S * S);       // 1 = ocupada pero transitable (puerta abierta)
+    this.road = new Uint8Array(S * S);       // 1 = camino terminado
     this.walk = new Uint8Array(S * S);
+    this.clr = new Uint8Array(S * S);        // distancia al obstáculo más cercano (0..3)
+    this.cost = new Float32Array(S * S);     // coste de pisar la casilla
     this.version = 0;
     this.budgetMs = 6;
     this.spent = 0;
@@ -62,7 +73,7 @@ export class Grid {
     this.heap = new Heap();
   }
 
-  rebuild(errants, ramps, blockers) {
+  rebuild(errants, ramps, blockers, roads = []) {
     const S = this.S;
     this.terr.set(this.base);
     this.errIdx.fill(-1);
@@ -79,20 +90,57 @@ export class Grid {
     }
     for (const j of ramps) if (this.terr[j] === T.VOID) this.terr[j] = T.RAMP;
     this.occ.fill(0);
+    this.pass.fill(0);
     for (const b of blockers) {
       const { tx, tz, size } = footprint(b);
       for (let z = tz; z < tz + size; z++) for (let x = tx; x < tx + size; x++) {
         if (x < 0 || z < 0 || x >= S || z >= S) continue;
-        this.occ[z * S + x] = b.id;
+        const j = z * S + x;
+        this.occ[j] = b.id;
+        if (b.passable) this.pass[j] = 1;
       }
     }
+    this.road.fill(0);
+    for (const r of roads) {
+      const x = Math.floor(r.x), z = Math.floor(r.z);
+      if (x >= 0 && z >= 0 && x < S && z < S && this.terr[z * S + x] !== T.VOID) this.road[z * S + x] = 1;
+    }
     const n = S * S;
-    for (let j = 0; j < n; j++) this.walk[j] = this.terr[j] !== T.VOID && this.occ[j] === 0 ? 1 : 0;
+    for (let j = 0; j < n; j++) this.walk[j] = this.terr[j] !== T.VOID && (this.occ[j] === 0 || this.pass[j]) ? 1 : 0;
+    this.computeClearance();
     this.version++;
     // cambio "mayor" = cambia la geografía (islas, rampas, puentes): las rutas viejas ya no valen
     let key = this.baseVer + ':' + ramps.length;
     for (const e of errants) key += ':' + Math.round(e.ox) + ',' + Math.round(e.oz);
     if (key !== this.topoKey) { this.topoKey = key; this.major++; }
+  }
+
+  // transformada de distancia (Chebyshev, máx. 3) en dos pasadas
+  computeClearance() {
+    const S = this.S, walk = this.walk, c = this.clr, cost = this.cost, road = this.road;
+    const MAX = 3;
+    for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
+      const j = z * S + x;
+      if (!walk[j]) { c[j] = 0; continue; }
+      let v = MAX;
+      if (x === 0 || z === 0) v = 1;
+      else {
+        const a = c[j - 1] + 1, b = c[j - S] + 1, d = c[j - S - 1] + 1, e = x < S - 1 ? c[j - S + 1] + 1 : 1;
+        v = Math.min(v, a, b, d, e);
+      }
+      c[j] = v;
+    }
+    for (let z = S - 1; z >= 0; z--) for (let x = S - 1; x >= 0; x--) {
+      const j = z * S + x;
+      if (!c[j]) continue;
+      let v = c[j];
+      if (x === S - 1 || z === S - 1) v = 1;
+      else {
+        v = Math.min(v, c[j + 1] + 1, c[j + S] + 1, c[j + S + 1] + 1, x > 0 ? c[j + S - 1] + 1 : 1);
+      }
+      c[j] = v;
+      cost[j] = CLEAR_COST[v] * (road[j] ? ROAD_COST : 1);
+    }
   }
 
   inside(x, z) { return x >= 0 && z >= 0 && x < this.S && z < this.S; }
@@ -103,6 +151,21 @@ export class Grid {
   groundAt(px, pz) {
     const x = Math.floor(px), z = Math.floor(pz);
     return this.inside(x, z) && this.terr[z * this.S + x] !== T.VOID;
+  }
+  roadAt(px, pz) {
+    const x = Math.floor(px), z = Math.floor(pz);
+    return this.inside(x, z) && this.road[z * this.S + x] === 1;
+  }
+
+  // ¿se puede ir en línea recta? (muestreo cada media casilla)
+  lineClear(x1, z1, x2, z2) {
+    const L = Math.hypot(x2 - x1, z2 - z1);
+    const n = Math.ceil(L * 2.5);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      if (!this.walkableAt(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t)) return false;
+    }
+    return true;
   }
 
   // Casilla caminable más cercana a (px,pz)
@@ -164,7 +227,7 @@ export class Grid {
   }
 
   compute(dist, seeds) {
-    const S = this.S, walk = this.walk;
+    const S = this.S, walk = this.walk, cost = this.cost;
     dist.fill(Infinity);
     const h = this.heap; h.k.length = 0; h.v.length = 0;
     for (const s of seeds) { dist[s] = 0; h.push(0, s); }
@@ -173,7 +236,7 @@ export class Grid {
       const i = h.pop();
       const d = dist[i];
       if (key0 > d) continue;
-      if (d > 240) break; // no hace falta buscar más lejos
+      if (d > this.S * 5) break; // seguridad: ninguna ruta real es tan larga
       const x = i % S, z = (i / S) | 0;
       for (let k = 0; k < 8; k++) {
         const D = DIRS[k];
@@ -182,20 +245,18 @@ export class Grid {
         const j = nz * S + nx;
         if (!walk[j]) continue;
         if (k >= 4 && (!walk[z * S + nx] || !walk[nz * S + x])) continue;
-        const nd = d + D[2];
+        // la clave del montículo se redondea a float32 igual que dist[]: si no, el
+        // redondeo hace que algunas casillas parezcan obsoletas y nunca se expanden
+        const nd = Math.fround(d + D[2] * (cost[i] + cost[j]) * 0.5);
         if (nd < dist[j]) { dist[j] = nd; h.push(nd, j); }
       }
     }
   }
 
-  // Dirección a seguir desde (px,pz) según el campo: devuelve [tx,tz] objetivo o null
-  nextStep(f, px, pz) {
+  // casilla vecina con menor distancia (o -1)
+  descend(f, x, z) {
     const S = this.S, walk = this.walk, dist = f.dist;
-    const x = Math.floor(px), z = Math.floor(pz);
-    if (!this.inside(x, z)) return null;
-    const i = z * S + x;
-    let cur = dist[i];
-    let best = -1, bd = cur;
+    let best = -1, bd = dist[z * S + x];
     for (let k = 0; k < 8; k++) {
       const D = DIRS[k];
       const nx = x + D[0], nz = z + D[1];
@@ -205,28 +266,33 @@ export class Grid {
       if (k >= 4 && (!walk[z * S + nx] || !walk[nz * S + x])) continue;
       if (dist[j] < bd) { bd = dist[j]; best = j; }
     }
-    if (best < 0) return null;
-    // mirar un paso más allá para suavizar
-    let bx = best % S, bz = (best / S) | 0;
-    let best2 = -1, bd2 = bd;
-    for (let k = 0; k < 8; k++) {
-      const D = DIRS[k];
-      const nx = bx + D[0], nz = bz + D[1];
-      if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
-      const j = nz * S + nx;
-      if (!walk[j]) continue;
-      if (k >= 4 && (!walk[bz * S + nx] || !walk[nz * S + bx])) continue;
-      if (dist[j] < bd2) { bd2 = dist[j]; best2 = j; }
+    return best;
+  }
+
+  // Punto al que dirigirse desde (px,pz) siguiendo el campo.
+  // Baja por el gradiente hasta `look` casillas y se queda con la más lejana
+  // que se vea en línea recta: rutas suaves en vez de zigzag de casilla en casilla.
+  nextStep(f, px, pz, look = 7) {
+    const S = this.S;
+    const x = Math.floor(px), z = Math.floor(pz);
+    if (!this.inside(x, z)) return null;
+    let cx = x, cz = z;
+    const chain = [];
+    for (let s = 0; s < look; s++) {
+      const j = this.descend(f, cx, cz);
+      if (j < 0) break;
+      cx = j % S; cz = (j / S) | 0;
+      chain.push(j);
+      if (f.dist[j] === 0) break;
     }
-    if (best2 >= 0) {
-      const tx = best2 % S, tz = (best2 / S) | 0;
-      // comprobar que el punto medio es caminable
-      const mx = Math.floor((px + tx + 0.5) / 2), mz = Math.floor((pz + tz + 0.5) / 2);
-      if (this.inside(mx, mz) && walk[mz * S + mx] && Math.abs(tx - x) <= 2 && Math.abs(tz - z) <= 2) {
-        return [tx + 0.5, tz + 0.5, bd2];
-      }
+    if (!chain.length) return null;
+    for (let i = chain.length - 1; i > 0; i--) {
+      const j = chain[i];
+      const tx = (j % S) + 0.5, tz = ((j / S) | 0) + 0.5;
+      if (this.lineClear(px, pz, tx, tz)) return [tx, tz, f.dist[j]];
     }
-    return [bx + 0.5, bz + 0.5, bd];
+    const j = chain[0];
+    return [(j % S) + 0.5, ((j / S) | 0) + 0.5, f.dist[j]];
   }
 }
 

@@ -140,12 +140,12 @@ export const UNITS = {
     attack: { dmg: 4, range: 0.4, cd: 1.3, air: false } },
   f_martillo: { faction: 'forja', name: 'Martillero', role: 'Infantería cuerpo a cuerpo', model: 'f_melee',
     desc: 'Infantería pesada. Aguanta mucho castigo. Ponlo delante de tus Fusileros.',
-    cost: { e: 60, m: 15 }, pop: 1, time: 16, hp: 150, armor: 1, speed: 2.6, radius: 0.45, vision: 8, era: 1, from: 'barracks',
+    cost: { e: 55, m: 10 }, pop: 1, time: 15, hp: 165, armor: 1, speed: 2.6, radius: 0.45, vision: 8, era: 1, from: 'barracks',
     attack: { dmg: 12, range: 0.4, cd: 1.3, air: false } },
   f_fusil: { faction: 'forja', name: 'Fusilero', role: 'Infantería a distancia', model: 'f_ranged',
     desc: 'Dispara a tierra y aire. Barato y versátil.',
-    cost: { e: 70, m: 10 }, pop: 1, time: 16, hp: 75, armor: 0, speed: 2.8, radius: 0.4, vision: 9, era: 1, from: 'barracks',
-    attack: { dmg: 9, range: 6, cd: 1.1, air: true, proj: 'bullet' } },
+    cost: { e: 65, m: 10 }, pop: 1, time: 14, hp: 82, armor: 0, speed: 2.8, radius: 0.4, vision: 9, era: 1, from: 'barracks',
+    attack: { dmg: 9, range: 6.5, cd: 1.1, air: true, proj: 'bullet' } },
   f_automata: { faction: 'forja', name: 'Autómata', role: 'Mecha pesado', model: 'f_heavy',
     desc: 'Golpea en área a todo lo que tiene delante. Perfecto para romper líneas.',
     cost: { e: 140, m: 60 }, pop: 3, time: 28, hp: 440, armor: 3, speed: 2.2, radius: 0.75, vision: 8, era: 2, from: 'workshop',
@@ -170,7 +170,7 @@ export const UNITS = {
     attack: { dmg: 4, range: 0.4, cd: 1.3, air: false } },
   e_espino: { faction: 'espesura', name: 'Espino', role: 'Enjambre cuerpo a cuerpo', model: 'e_melee',
     desc: 'Barato y rapidísimo. Atácale en masa y rodea al enemigo.',
-    cost: { e: 45, m: 0 }, pop: 1, time: 12, hp: 95, armor: 0, speed: 3.7, radius: 0.4, vision: 8, era: 1, from: 'barracks',
+    cost: { e: 50, m: 0 }, pop: 1, time: 13, hp: 88, armor: 0, speed: 3.7, radius: 0.4, vision: 8, era: 1, from: 'barracks',
     attack: { dmg: 8, range: 0.4, cd: 0.9, air: false } },
   e_esporas: { faction: 'espesura', name: 'Lanzaesporas', role: 'A distancia / antiaéreo', model: 'e_ranged',
     desc: 'Lanza esporas a tierra y aire. Daño extra contra unidades voladoras.',
@@ -262,7 +262,7 @@ export const ABILITIES = {
   bombs: { name: 'Lluvia de bombas', target: 'self', cd: 25, desc: 'Suelta 6 bombas alrededor de sí mismo.' },
   siege: { name: 'Modo asedio', target: 'self', cd: 30, dur: 8, desc: 'Durante 8 s no puede moverse, pero gana +4 de alcance y dispara un 30% más rápido.' },
   frenzy: { name: 'Frenesí', target: 'self', cd: 18, dur: 5, desc: 'Durante 5 s ataca un 50% más rápido y corre un 30% más.' },
-  spores: { name: 'Nube de esporas', target: 'point', range: 8, cd: 20, desc: 'Daña y ralentiza un 50% a los enemigos de la zona durante 4 s.' },
+  spores: { name: 'Nube de esporas', target: 'point', range: 8, cd: 26, desc: 'Daña un poco y ralentiza un 50% a los enemigos de la zona durante 4 s.' },
   pounce: { name: 'Salto', target: 'unit', range: 8, cd: 14, desc: 'Salta sobre un enemigo, le hace 40 de daño y lo aturde un momento.' },
   bloom: { name: 'Floración', target: 'self', cd: 22, desc: 'Cura 70 de vida a todos los aliados cercanos (radio 5).' },
   root: { name: 'Enraizar', target: 'self', cd: 25, dur: 8, desc: 'Durante 8 s no puede moverse, gana +5 de armadura, se regenera y pega un 20% más.' },
@@ -337,23 +337,44 @@ export const BUILDINGS = {
   arsenal: { size: 3, hp: 800, armor: 1, cost: { e: 100, m: 150 }, time: 40, vision: 7, era: 1, req: 'barracks',
     desc: 'Investiga mejoras de Armas (+12% daño) y Blindaje (+1 armadura) para todas tus unidades, y la mejora especial de tu facción.' },
   wall: { size: 1, hp: 450, armor: 3, cost: { e: 0, m: 6 }, time: 4, vision: 2, era: 1, wall: true,
-    desc: 'Tramo de muralla. Haz clic en el inicio y en el final para levantar una línea entera. Bloquea el paso a todos (también a ti): deja huecos o úsala para cerrar puentes y rampas.' },
+    desc: 'Tramo de muralla. Haz clic en el inicio y en el final para levantar una línea entera. Bloquea el paso a todos (también a ti): pon una Puerta para que pasen tus tropas.' },
+  gate: { size: 1, hp: 900, armor: 4, cost: { e: 10, m: 40 }, time: 10, vision: 4, era: 1, gate: true,
+    desc: 'Puerta levadiza. Colócala sobre un tramo de tu muralla (lo sustituye) o en un hueco. En modo automático se abre sola cuando llegan tus tropas y se cierra si hay enemigos cerca. También puedes abrirla o cerrarla a mano.' },
+  road: { size: 1, hp: 150, armor: 0, cost: { e: 0, m: 2 }, time: 1.2, vision: 0, era: 1, road: true,
+    desc: 'Tramo de camino. Haz clic en el inicio y en el final para trazar una línea. Las unidades terrestres van un 35% más rápido sobre él y lo prefieren al calcular sus rutas. No bloquea el paso (el enemigo también lo usa).' },
 };
+export const ROAD_SPEED = 1.35;
 // las torres disparan perforante; los edificios son estructuras
 BUILDINGS.tower.attack.type = 'perforante';
 for (const k in BUILDINGS) BUILDINGS[k].key = k;
 
 export const BUILDING_NAMES = {
-  forja: { core: 'Núcleo de Forja', house: 'Barracón', barracks: 'Cuartel', workshop: 'Taller Pesado', airfield: 'Hangar', tower: 'Torreta', depot: 'Almacén', arsenal: 'Arsenal', wall: 'Muralla de hierro' },
-  espesura: { core: 'Corazón Arbóreo', house: 'Madriguera', barracks: 'Semillero', workshop: 'Guarida', airfield: 'Colmena', tower: 'Espina Vigía', depot: 'Raíz Almacén', arsenal: 'Simbionte', wall: 'Seto de espinas' },
-  alados: { core: 'Santuario', house: 'Pabellón', barracks: 'Cuartel del Viento', workshop: 'Templo', airfield: 'Nido', tower: 'Aguja de Luz', depot: 'Granero Celeste', arsenal: 'Armería Sagrada', wall: 'Muro de mármol' },
+  forja: { core: 'Núcleo de Forja', house: 'Barracón', barracks: 'Cuartel', workshop: 'Taller Pesado', airfield: 'Hangar', tower: 'Torreta', depot: 'Almacén', arsenal: 'Arsenal', wall: 'Muralla de hierro', gate: 'Rastrillo de hierro', road: 'Calzada de adoquines' },
+  espesura: { core: 'Corazón Arbóreo', house: 'Madriguera', barracks: 'Semillero', workshop: 'Guarida', airfield: 'Colmena', tower: 'Espina Vigía', depot: 'Raíz Almacén', arsenal: 'Simbionte', wall: 'Seto de espinas', gate: 'Portón de raíces', road: 'Sendero de musgo' },
+  alados: { core: 'Santuario', house: 'Pabellón', barracks: 'Cuartel del Viento', workshop: 'Templo', airfield: 'Nido', tower: 'Aguja de Luz', depot: 'Granero Celeste', arsenal: 'Armería Sagrada', wall: 'Muro de mármol', gate: 'Puerta de mármol', road: 'Vía de losas' },
 };
 
 // Edificios disponibles por facción (orden = orden de los botones)
 export const FACTION_BUILDINGS = {
-  forja: ['house', 'barracks', 'depot', 'tower', 'wall', 'arsenal', 'workshop', 'airfield', 'core'],
-  espesura: ['house', 'barracks', 'depot', 'tower', 'wall', 'arsenal', 'workshop', 'airfield', 'core'],
-  alados: ['house', 'barracks', 'airfield', 'depot', 'tower', 'wall', 'arsenal', 'core'],
+  forja: ['house', 'barracks', 'depot', 'tower', 'wall', 'gate', 'road', 'arsenal', 'workshop', 'airfield', 'core'],
+  espesura: ['house', 'barracks', 'depot', 'tower', 'wall', 'gate', 'road', 'arsenal', 'workshop', 'airfield', 'core'],
+  alados: ['house', 'barracks', 'airfield', 'depot', 'tower', 'wall', 'gate', 'road', 'arsenal', 'core'],
+};
+// tramos que se trazan como una línea (clic de inicio y clic de final)
+export const LINE_BUILDINGS = new Set(['wall', 'road']);
+// estructuras "menores": no cuentan para seguir vivo y los soldados no las atacan solos
+export const MINOR_BUILDINGS = new Set(['wall', 'gate', 'road']);
+// fracción del coste que se recupera al demoler (proporcional a la vida que le queda)
+export const DEMOLISH_REFUND = 0.5;
+
+// ---------------------------------------------------------------------
+//  BOTS
+// ---------------------------------------------------------------------
+export const BOT_LEVELS = {
+  facil: { name: 'Fácil', desc: 'Aprende a jugar. Ataca poco y tarde.' },
+  normal: { name: 'Normal', desc: 'Un rival equilibrado que se expande y contraataca.' },
+  dificil: { name: 'Difícil', desc: 'Economía rápida, oleadas coordinadas, acoso y micro.' },
+  experto: { name: 'Experto', desc: 'Juega con estrategias de jugador avanzado: presión temprana, expansiones, ataques en varios frentes y retiradas a tiempo.' },
 };
 
 export function buildingDef(faction, key) {
@@ -435,7 +456,13 @@ export function bridgeTime(faction, len) {
 // ---------------------------------------------------------------------
 //  FAROS
 // ---------------------------------------------------------------------
-export const FARO = { radius: 6.5, capRate: 9, eterPerSec: 1.2, vision: 13, gloriaPerSec: 1 };
+// Los Faros dan recursos (pasivos y activos), no la victoria: la victoria por Faros es una opción de sala.
+//  - pasivo: Éter y Mineral por segundo (el Faro central, el doble)
+//  - activo: cada `condenseEvery` s el Faro condensa un cristal rico junto a él que hay que recolectar
+export const FARO = {
+  radius: 6.5, capRate: 9, eterPerSec: 1.6, mineralPerSec: 0.8, centralMult: 2, vision: 13, gloriaPerSec: 0.3,
+  condenseEvery: 50, condenseAmount: 500, condenseMax: 2,
+};
 
 // ---------------------------------------------------------------------
 //  UTILIDADES

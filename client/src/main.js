@@ -2,7 +2,7 @@
 //  DERIVA - punto de entrada del cliente
 // =====================================================================
 import * as THREE from 'three';
-import { MODES, FACTIONS, PLAYER_COLORS, MAX_PLAYERS, fmtTime } from '../../shared/defs.js';
+import { MODES, FACTIONS, PLAYER_COLORS, MAX_PLAYERS, BOT_LEVELS, fmtTime } from '../../shared/defs.js';
 import { generateMap } from '../../shared/mapgen.js';
 import { Stage, settings } from './game/scene.js';
 import { Terrain } from './game/terrain.js';
@@ -372,7 +372,7 @@ const app = {
           <div class="seg" id="l-teams"><button data-v="ffa">Todos contra todos</button><button data-v="teams">Por equipos</button></div>
           <select id="l-teamsn" aria-label="Número de equipos" title="Número de equipos"></select>
           <div class="seg" id="l-res" title="Recursos iniciales"><button data-v="normal">Recursos normales</button><button data-v="alto">Recursos altos</button></div>
-          <label class="opt" title="Si está desactivado, solo se gana por conquista o por Gloria al acabar el tiempo"><input type="checkbox" id="l-faros"> Victoria por Faros</label>
+          <label class="opt" title="Opcional. Desactivado: solo gana el último en pie (o el que tenga más Gloria si se acaba el tiempo). Los Faros siempre dan recursos."><input type="checkbox" id="l-faros"> Victoria también por Faros</label>
           <label class="opt" title="Solo en todos contra todos: los jugadores pueden firmar y romper pactos durante la partida"><input type="checkbox" id="l-diplo"> Diplomacia libre</label>
           <span class="grow"></span>
           <span id="l-host-tools"></span>
@@ -435,10 +435,10 @@ const app = {
     const o = r.opts || {};
     ui.querySelectorAll('#l-res button').forEach((b) => { b.setAttribute('aria-pressed', (o.startRes || 'normal') === b.dataset.v); b.disabled = !host; b.onclick = () => net.send({ t: 'roomCfg', opts: { startRes: b.dataset.v } }); });
     const fa = ui.querySelector('#l-faros'), di = ui.querySelector('#l-diplo');
-    fa.checked = o.faros !== false; fa.disabled = !host; fa.onchange = () => net.send({ t: 'roomCfg', opts: { faros: fa.checked } });
+    fa.checked = o.faros === true; fa.disabled = !host; fa.onchange = () => net.send({ t: 'roomCfg', opts: { faros: fa.checked } });
     di.checked = !!o.diplomacy; di.disabled = !host || r.teamsMode !== 'ffa'; di.onchange = () => net.send({ t: 'roomCfg', opts: { diplomacy: di.checked } });
     di.parentElement.style.opacity = r.teamsMode === 'ffa' ? '' : '0.45';
-    ui.querySelector('#l-host-tools').innerHTML = host ? `<button class="btn small" data-bot="facil">+ Bot fácil</button> <button class="btn small" data-bot="normal">+ Bot normal</button> <button class="btn small" data-bot="dificil">+ Bot difícil</button>` : '';
+    ui.querySelector("#l-host-tools").innerHTML = host ? Object.entries(BOT_LEVELS).map(([k, b]) => `<button class="btn small" data-bot="${k}" title="${b.desc}">+ Bot ${b.name.toLowerCase()}</button>`).join(" ") : "";
     ui.querySelectorAll('[data-bot]').forEach((b) => (b.onclick = () => net.send({ t: 'addBot', difficulty: b.dataset.bot })));
 
     const teamOpts = (sel) => {
@@ -452,8 +452,9 @@ const app = {
       const editable = s.id === this.myId || (host && s.bot);
       return `<div class="slot" data-id="${s.id}">
         <span class="sw" style="background:${PLAYER_COLORS[s.color].hex}" data-color="${s.id}" title="${editable ? 'Cambiar color' : PLAYER_COLORS[s.color].name}"></span>
-        <span class="nm">${esc(s.name)}${s.id === r.host ? '<small>anfitrión</small>' : ''}${s.elo ? '<small>ELO ' + s.elo + '</small>' : ''}${s.bot ? `<small>bot ${s.bot.difficulty === 'facil' ? 'fácil' : s.bot.difficulty === 'dificil' ? 'difícil' : 'normal'}</small>` : ''}${!s.online ? '<small>desconectado</small>' : ''}</span>
+        <span class="nm">${esc(s.name)}${s.id === r.host ? '<small>anfitrión</small>' : ''}${s.elo ? '<small>ELO ' + s.elo + '</small>' : ''}${s.bot ? `<small>bot ${(BOT_LEVELS[s.bot.difficulty]?.name || 'Normal').toLowerCase()}</small>` : ''}${!s.online ? '<small>desconectado</small>' : ''}</span>
         <select data-k="faction" ${editable ? '' : 'disabled'} aria-label="Facción">${facOpts(s.faction)}</select>
+        ${s.bot && host ? `<select data-k="difficulty" aria-label="Dificultad del bot">${Object.entries(BOT_LEVELS).map(([k, b]) => `<option value="${k}" ${s.bot.difficulty === k ? 'selected' : ''}>${b.name}</option>`).join('')}</select>` : ''}
         <select data-k="team" ${editable ? '' : 'disabled'} aria-label="Equipo">${teamOpts(s.team)}</select>
         <span class="rd ${s.ready || s.bot ? 'on' : ''}">${s.bot ? 'Listo' : s.id === r.host ? 'Anfitrión' : s.ready ? 'Listo' : 'Esperando'}</span>
         ${host && s.id !== this.myId ? `<button class="btn small ghost" data-kick="${s.id}" aria-label="Quitar">✕</button>` : '<span></span>'}

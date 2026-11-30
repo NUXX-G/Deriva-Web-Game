@@ -476,6 +476,53 @@ BLD.wall = (f) => {
   return b.build();
 };
 
+// Puerta levadiza: dos postes y una hoja. Cerrada, la hoja está de pie entre los postes;
+// abierta, cae al suelo como un puente. Orientación: la hoja cierra el paso a lo largo de X.
+function gatePosts(b, f, S) {
+  if (f === 'espesura') {
+    for (const z of [-0.44, 0.44]) b.cyl(0.11, 0.17, 1.7, 5, F.root, { y: 0.85, z }).cone(0.06, 0.4, 4, F.moss, { y: 1.75, z, rz: 0.4 });
+    b.cyl(0.05, 0.05, 1.0, 4, S.trim, { y: 1.62, rx: Math.PI / 2 });
+  } else if (f === 'alados') {
+    for (const z of [-0.44, 0.44]) b.box(0.2, 1.7, 0.16, S.wall, { y: 0.85, z }).box(0.26, 0.12, 0.22, S.trim, { y: 1.72, z });
+    b.box(0.16, 0.12, 1.06, S.trim, { y: 1.62 });
+  } else {
+    for (const z of [-0.44, 0.44]) b.box(0.24, 1.75, 0.16, S.wall, { y: 0.87, z }).box(0.3, 0.16, 0.22, S.trim, { y: 1.75, z });
+    b.box(0.18, 0.18, 1.06, S.wall2, { y: 1.62 }).cyl(0.06, 0.06, 1.0, 6, F.dark, { y: 1.5, rx: Math.PI / 2 });
+  }
+}
+function gateLeaf(b, f, S, open) {
+  const col = f === 'espesura' ? '#6b4a2b' : f === 'alados' ? F.marble : F.iron;
+  // cerrada: hoja vertical con la bisagra abajo; abierta: girada 90° sobre la bisagra,
+  // tumbada hacia +X (hace de pasarela). dx = grosor, dy = altura sobre el centro de la hoja.
+  const leaf = (dx, dy, w, h, d, c, extra = {}) => {
+    if (open) b.box(w, h, d, c, { x: 0.6 + dy, y: 0.08 + dx, z: extra.z || 0, rz: -Math.PI / 2, ...extra.o });
+    else b.box(w, h, d, c, { x: dx, y: 0.66 + dy, z: extra.z || 0, ...extra.o });
+  };
+  leaf(0, 0, 0.1, 1.3, 0.8, col);
+  if (f === 'forja') { for (const z of [-0.25, 0, 0.25]) leaf(0.06, 0, 0.04, 1.32, 0.06, F.steel, { z }); leaf(0.06, 0.35, 0.04, 0.08, 0.8, F.brass); leaf(0.06, -0.35, 0.04, 0.08, 0.8, F.brass); }
+  else if (f === 'espesura') { leaf(0.06, 0.2, 0.04, 0.1, 0.82, F.moss); leaf(0.06, -0.3, 0.04, 0.1, 0.82, F.root); }
+  else { leaf(0.06, 0, 0.03, 1.1, 0.12, F.gold); leaf(0.06, 0.45, 0.03, 0.1, 0.7, F.gold); }
+  leaf(0.07, 0.15, 0.05, 0.28, 0.28, TEAM, { o: { team: 1 } });
+  if (open) b.cyl(0.015, 0.015, 1.3, 4, F.dark, { x: 0.35, y: 0.85, z: 0.38, rz: 0.95 }).cyl(0.015, 0.015, 1.3, 4, F.dark, { x: 0.35, y: 0.85, z: -0.38, rz: 0.95 });
+}
+BLD.gate = (f) => { const S = style(f), b = new Builder(); gatePosts(b, f, S); gateLeaf(b, f, S, false); return b.build(); };
+BLD.gate_open = (f) => { const S = style(f), b = new Builder(); gatePosts(b, f, S); gateLeaf(b, f, S, true); return b.build(); };
+
+// Camino: losa plana (las unidades lo pisan). Muy pocos triángulos: puede haber cientos.
+BLD.road = (f) => {
+  const b = new Builder();
+  if (f === 'forja') {
+    b.box(1.0, 0.05, 1.0, '#4b4a4f', { y: 0.025, jitter: 0 });
+    for (const [x, z, w] of [[-0.25, -0.25, 0.42], [0.25, -0.25, 0.42], [-0.25, 0.25, 0.42], [0.25, 0.25, 0.42]]) b.box(w, 0.05, w, '#7d7a80', { x, y: 0.06, z, jitter: 0.25 });
+  } else if (f === 'espesura') {
+    b.box(1.0, 0.04, 1.0, '#5b4630', { y: 0.02, jitter: 0 });
+    b.box(0.7, 0.05, 0.7, '#7fae4f', { y: 0.05, ry: 0.4, jitter: 0.3 }).box(0.3, 0.06, 0.3, '#9bcc63', { x: 0.25, y: 0.06, z: -0.2, jitter: 0.3 });
+  } else {
+    b.box(1.0, 0.05, 1.0, F.gold, { y: 0.025, jitter: 0 }).box(0.9, 0.06, 0.9, '#e9e4d6', { y: 0.04, jitter: 0.08 });
+  }
+  return b.build();
+};
+
 // ---------------- RECURSOS / ENTORNO ----------------
 export function crystalGeo(rich) {
   const b = new Builder();

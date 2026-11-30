@@ -125,6 +125,14 @@ export class Fx {
           else this.burst(x, y, z, 10, '#e8e2cf', 3, 0.5, 0.6, -6);
         } else if (ekind === 'b') {
           if (how === 3) { this.burst(x, 0.5, z, 20, '#e8e2cf', 3, 0.8, 0.8, -3); continue; }
+          if (how === 5) {
+            // demolición: nube de polvo y cascotes que caen, sin explosión
+            const n = Math.min(70, 14 + size * size * 4);
+            this.burst(x, 0.4, z, n, '#b8ad98', 2.2 + size * 0.4, 1.4, 1.3, 1.2);
+            this.burst(x, size * 0.5, z, n / 2, '#6f6658', 3, 0.7, 0.7, -9);
+            this.ringFx(x, z, size * 0.9 + 0.5, '#d8c9a8', 0.7);
+            continue;
+          }
           for (let k = 0; k < 4; k++) this.explosion(x + (Math.random() - 0.5) * size, 0.5 + Math.random() * size * 0.4, z + (Math.random() - 0.5) * size, 1.2);
         } else if (ekind === 'r') {
           this.burst(x, 0.5, z, 12, '#6ff0e6', 2.5, 0.5, 0.8, -2);
@@ -140,6 +148,9 @@ export class Fx {
           this.spawn(x + Math.cos(a) * r, 18 + Math.random() * 14, z + Math.sin(a) * r, 0, -26 - Math.random() * 8, 0, '#9ffcf4', 0.5, 0.9 + Math.random() * 0.5, 0);
         }
         this.ringFx(x, z, 5, '#6ff0e6', 1.2);
+      } else if (kind === 'gate') {
+        const [, , open, x, z] = f;
+        this.burst(x, 0.3, z, 10, open ? '#d8c9a8' : '#8f8676', 1.6, 0.5, 0.6, -2);
       } else if (kind === 'heal') {
         const [, , , , , x2, z2] = f;
         for (let k = 0; k < 5; k++) this.spawn(x2 + (Math.random() - 0.5) * 0.6, 0.4, z2 + (Math.random() - 0.5) * 0.6, 0, 1.5 + Math.random(), 0, '#9ff0a0', 0.4, 0.8, 0);
@@ -160,6 +171,7 @@ export class Fx {
       case 'warcry': this.ringFx(x, z, r, '#ff8a5a', 0.8); this.burst(x, 1, z, 24, '#ffb08a', 5, 0.5, 0.6, 0); break;
       case 'fortify': this.ringFx(x, z, r, '#6fb6ff', 0.8); this.burst(x, 1, z, 24, '#a8d4ff', 5, 0.5, 0.6, 0); break;
       case 'entangle': this.ringFx(x, z, r, '#9be36f', 0.8); for (let k = 0; k < 36; k++) { const a = Math.random() * 6.28, d = Math.random() * r; this.spawn(x + Math.cos(a) * d, 0.1, z + Math.sin(a) * d, 0, 1.2, 0, '#7a5a34', 0.5, 0.8, -1); } break;
+      case 'condense': this.ringFx(x, z, 2.2, '#6ff0e6', 1.2); for (let k = 0; k < 40; k++) { const a = Math.random() * 6.28; this.spawn(x + Math.cos(a) * 2.4, 0.4 + Math.random() * 2, z + Math.sin(a) * 2.4, -Math.cos(a) * 2.2, 0.6, -Math.sin(a) * 2.2, '#9ffcf4', 0.4, 1.0, 0); } break;
       case 'levelup': for (let k = 0; k < 40; k++) this.spawn(x + (Math.random() - 0.5) * 1.2, 0.2, z + (Math.random() - 0.5) * 1.2, 0, 3 + Math.random() * 3, 0, '#ffd36b', 0.5, 1.2, 0); this.ringFx(x, z, 2.5, '#ffd36b', 0.8); break;
     }
   }
