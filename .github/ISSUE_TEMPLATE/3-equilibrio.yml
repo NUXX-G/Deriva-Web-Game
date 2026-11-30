@@ -1,0 +1,51 @@
+name: ⚖️ Equilibrio (algo está roto o es inútil)
+description: Una unidad, facción, arma, habilidad o estrategia demasiado fuerte o demasiado débil
+title: "[Equilibrio] "
+labels: ["equilibrio", "sin-revisar"]
+body:
+  - type: dropdown
+    id: juego
+    attributes:
+      label: ¿En qué juego?
+      options:
+        - Imperios (RTS)
+        - Duelo (shooter)
+        - La Corriente (carreras)
+        - Expedición (cooperativo)
+    validations:
+      required: true
+  - type: input
+    id: elemento
+    attributes:
+      label: ¿Qué está desequilibrado?
+      placeholder: "Ej. Halcón de Los Alados / escopeta de la Forja / Modo asedio del Coloso"
+    validations:
+      required: true
+  - type: dropdown
+    id: sentido
+    attributes:
+      label: ¿Demasiado fuerte o demasiado débil?
+      options:
+        - Demasiado fuerte
+        - Demasiado débil
+        - Demasiado barato o caro
+        - No tiene respuesta / counter
+    validations:
+      required: true
+  - type: textarea
+    id: situacion
+    attributes:
+      label: Situación concreta
+      description: Qué pasó en la partida. Números si los tienes (cuántas unidades, qué minuto, contra qué facción).
+    validations:
+      required: true
+  - type: textarea
+    id: cambio
+    attributes:
+      label: ¿Qué cambiarías?
+      placeholder: "Ej. Bajar su daño de 9 a 7, o subir su coste de Mineral de 25 a 40"
+  - type: input
+    id: nivel
+    attributes:
+      label: Tu nivel / ELO aproximado
+      placeholder: "Ej. ELO 1150, unas 30 partidas"

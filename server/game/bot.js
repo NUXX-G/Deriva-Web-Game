@@ -409,19 +409,36 @@ export class Bot {
   // ---------------- ejército ----------------
   military(mine) {
     const g = this.g, p = this.p;
-    const army = mine.army;
-    if (!army.length) return;
-    // defensa
+    let army = mine.army;
+    if (!army.length) { this.scout(mine); return; }
+    this.micro(army);
+    this.scout(mine);
+    // escuadrón de acoso: unidades rápidas que van a por los obreros enemigos
+    army = this.harass(army);
+    // defensa de cualquier edificio propio (no solo del Núcleo)
     let threat = null;
-    for (const e of g.ents.values()) {
-      if (e.kind !== 'u' || e.team === p.team || e.hp <= 0) continue;
-      if (Math.hypot(e.x - this.home.x, e.z - this.home.z) < 22 && g.canSee(p.team, e)) { threat = e; break; }
-    }
+    if (this.n % 2 === 0) {
+      const blds = Object.values(mine.b).flat().filter((b) => b.type !== 'wall');
+      for (const b of blds) {
+        g.query(b.x, b.z, 14, (e) => {
+          if (threat || e.kind !== 'u' || e.team === p.team || e.hp <= 0 || e.neutral) return;
+          if (Math.abs(e.x - b.x) < 14 && Math.abs(e.z - b.z) < 14 && g.canSee(p.team, e)) threat = e;
+        });
+        if (threat) break;
+      }
+      this.threat = threat;
+    } else threat = this.threat && g.ents.has(this.threat.id) ? this.threat : null;
     if (threat) {
-      const ids = army.filter((u) => u.orders[0]?.type !== 'attack').map((u) => u.id);
-      if (ids.length) this.cmd({ k: 'move', ids, x: threat.x, z: threat.z, am: true });
-      this.state = 'defend';
-      return;
+      // solo responde la parte necesaria del ejército si el ataque es pequeño
+      let enemy = 0;
+      g.query(threat.x, threat.z, 10, (e) => { if (e.kind === 'u' && e.team !== p.team && !e.neutral) enemy += e.def.pop; });
+      const near = [...army].sort((a, b) => Math.hypot(a.x - threat.x, a.z - threat.z) - Math.hypot(b.x - threat.x, b.z - threat.z));
+      let sent = 0;
+      const ids = [];
+      for (const u of near) { if (sent > enemy * 1.6 + 4 && this.state === 'attack') break; ids.push(u.id); sent += u.def.pop; }
+      const free = ids.filter((id) => g.ents.get(id)?.orders[0]?.type !== 'attack');
+      if (free.length) this.cmd({ k: 'move', ids: free, x: threat.x, z: threat.z, am: true });
+      if (this.state !== 'attack') { this.state = 'defend'; return; }
     }
     if (this.state === 'defend') { this.state = 'build'; }
 
@@ -470,6 +487,67 @@ export class Bot {
     }
   }
 
+  // micro: retirar heridos valiosos y concentrar fuego de los tiradores
+  micro(army) {
+    const g = this.g, p = this.p;
+    if (this.d === DIFF.facil || this.n % 2) return;
+    for (const u of army) {
+      const o = u.orders[0];
+      if (!o || o.type !== 'attack') continue;
+      if ((u.def.hero || u.def.pop >= 3) && u.hp < u.maxHp * 0.25 && !u.retreating) {
+        u.retreating = true;
+        this.cmd({ k: 'move', ids: [u.id], x: this.home.x, z: this.home.z });
+        setTimeoutLike(this, 15, () => { u.retreating = false; });
+      }
+    }
+    // tiradores: elegir el enemigo más débil a su alcance
+    const ranged = army.filter((u) => u.def.attack && u.def.attack.range >= 4 && u.orders[0]?.type === 'attack');
+    for (const u of ranged) {
+      let best = null, bs = Infinity;
+      g.query(u.x, u.z, u.def.attack.range + 2, (e) => {
+        if (e.kind !== 'u' || e.team === p.team || e.hp <= 0 || (e.air && !u.def.attack.air)) return;
+        if (g.edgeDist(u, e) > u.def.attack.range + u.m.range) return;
+        const s = e.hp / (COUNTER[u.def.atkType]?.[e.def.armorType] || 1);
+        if (s < bs) { bs = s; best = e; }
+      });
+      if (best && u.orders[0].target !== best.id) u.orders[0].target = best.id;
+    }
+  }
+
+  // explorar: un obrero (o unidad rápida) visita las bases enemigas al principio
+  scout(mine) {
+    const g = this.g;
+    if (this.scouted || g.time < 75 || this.d === DIFF.facil) return;
+    const sc = mine.army.find((u) => u.def.speed >= 3.5) || mine.workers[mine.workers.length - 1];
+    if (!sc) return;
+    this.scouted = true;
+    const targets = g.map.bases.filter((b) => b.player >= 0 && Math.hypot(b.x - this.home.x, b.z - this.home.z) > 20)
+      .sort((a, b) => Math.hypot(a.x - this.home.x, a.z - this.home.z) - Math.hypot(b.x - this.home.x, b.z - this.home.z)).slice(0, 2);
+    targets.forEach((t, i) => this.cmd({ k: 'move', ids: [sc.id], x: t.x, z: t.z, q: i > 0 }));
+  }
+
+  // acoso: 3-4 unidades rápidas atacan obreros enemigos de vez en cuando
+  harass(army) {
+    const g = this.g, p = this.p;
+    if (this.d === DIFF.facil || g.time < 300) return army;
+    this.squad = (this.squad || []).filter((id) => g.ents.has(id));
+    if (!this.squad.length && this.n % 40 === 0) {
+      const fast = army.filter((u) => u.def.speed >= 3.6 && !u.def.hero).slice(0, 4);
+      if (fast.length >= 3) {
+        let best = null, bd = Infinity;
+        for (const e of g.ents.values()) {
+          if (e.kind !== 'u' || !e.def.worker || e.team === p.team || e.neutral) continue;
+          const d = Math.hypot(e.x - this.home.x, e.z - this.home.z);
+          if (d < bd) { bd = d; best = e; }
+        }
+        if (best && !this.reachable(fast[0].x, fast[0].z, best.x, best.z, fast.every((u) => u.air))) best = null;
+        if (best) { this.squad = fast.map((u) => u.id); this.cmd({ k: 'move', ids: this.squad, x: best.x, z: best.z, am: true }); }
+      }
+    }
+    const sq = new Set(this.squad);
+    return army.filter((u) => !sq.has(u.id));
+  }
+
   reachable(fromX, fromZ, toX, toZ, air) {
     if (air) return true;
     const g = this.g, S = g.S;
@@ -492,9 +570,12 @@ export class Bot {
       else if (e.kind === 'b' && e.team !== p.team && (g.canSee(p.team, e) || e.type === 'core')) cands.push({ x: e.x, z: e.z, e, w: e.type === 'core' ? 0.9 : 1 });
     }
     cands.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) * a.w - Math.hypot(b.x - cx, b.z - cz) * b.w);
-    for (const c of cands.slice(0, 8)) {
+    for (const c of cands.slice(0, 3)) {
       if (this.reachable(cx, cz, c.x, c.z, allAir)) return c;
     }
     return null;
   }
 }
+
+// temporizador ligado al reloj de la partida (no al real)
+function setTimeoutLike(bot, sec, fn) { bot.g.timed.push({ t: bot.g.time + sec, fn }); }

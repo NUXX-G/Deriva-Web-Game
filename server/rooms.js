@@ -23,14 +23,14 @@ export function listRooms() {
   const out = [];
   for (const r of rooms.values()) {
     if (!r.public) continue;
-    out.push({ code: r.code, name: r.name, mode: r.mode, players: r.slots.length, max: MAX_PLAYERS, state: r.state, host: r.slots.find((s) => s.id === r.host)?.name || '?' });
+    out.push({ code: r.code, game: r.kind, name: r.name, mode: r.mode, players: r.slots.length, max: MAX_PLAYERS, state: r.state, host: r.slots.find((s) => s.id === r.host)?.name || '?' });
   }
   return out;
 }
 
 function roomView(r) {
   return {
-    code: r.code, name: r.name, mode: r.mode, public: r.public, host: r.host, state: r.state, teamsMode: r.teamsMode, teamsN: r.teamsN, opts: r.opts,
+    code: r.code, game: r.kind, name: r.name, mode: r.mode, public: r.public, host: r.host, state: r.state, teamsMode: r.teamsMode, teamsN: r.teamsN, opts: r.opts,
     slots: r.slots.map((s) => ({ id: s.id, name: s.name, faction: s.faction, team: s.team, color: s.color, ready: s.ready, bot: s.bot || null, online: s.bot ? true : !!s.client?.ws, elo: s.client?.account ? accountView(s.client.account)?.elo : null })),
   };
 }
@@ -76,7 +76,7 @@ export function handle(client, m) {
       const R = {
         code: code(), name: String(m.name || ('Sala de ' + client.name)).slice(0, 32),
         mode: MODES[m.mode] ? m.mode : 'normal', public: m.public !== false, host: client.id,
-        teamsMode: 'ffa', teamsN: 2, opts: { startRes: 'normal', faros: true, diplomacy: false }, slots: [], state: 'lobby', game: null, timer: null, created: Date.now(),
+        kind: ['rts'].includes(m.game) ? m.game : 'rts', teamsMode: 'ffa', teamsN: 2, opts: { startRes: 'normal', faros: true, diplomacy: false }, slots: [], state: 'lobby', game: null, timer: null, created: Date.now(),
       };
       rooms.set(R.code, R);
       join(client, R);

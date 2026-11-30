@@ -15,6 +15,7 @@ import { settings } from './scene.js';
 import { sfx } from './audio.js';
 import { renderIcons, unitGeo, buildingGeo } from './models.js';
 import { openHelp } from '../ui/help.js';
+import { copyReport } from '../report.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let ICON_CACHE = null;
@@ -201,6 +202,7 @@ export class GameClient {
       <label>Calidad gráfica <select id="o-q"><option value="0">Baja</option><option value="1">Media</option><option value="2">Alta</option></select></label>
       <small style="color:#8590b3">El cambio de calidad se aplica en la siguiente partida.</small>
       <button class="btn" id="o-help">Cómo se juega (F1)</button>
+      <button class="btn" id="o-report">Copiar informe técnico <small style="color:#8590b3">para informar de un fallo</small></button>
       <button class="btn" id="o-resume">Volver al juego (Esc)</button>
       <button class="btn danger" id="o-surr">Rendirse</button>
       <button class="btn ghost" id="o-leave">Salir al menú principal</button>
@@ -211,6 +213,11 @@ export class GameClient {
     bg.querySelector('#o-edge').onchange = (e) => { settings.edgeScroll = e.target.checked; settings.save(); };
     bg.querySelector('#o-q').onchange = (e) => { settings.quality = +e.target.value; settings.save(); };
     bg.querySelector('#o-help').onclick = () => this.openHelp();
+    bg.querySelector('#o-report').onclick = () => {
+      const W = this.world;
+      copyReport({ Juego: 'Imperios (RTS)', Modo: MODES[W.init.mode].name + (W.init.opts?.diplomacy ? ' + diplomacia' : ''), Jugadores: W.players.length + ' (' + W.players.filter((p) => p.bot).length + ' bots)', 'Mi facción': FACTIONS[W.faction]?.name, 'Tiempo de partida': fmtTime(W.time), Mapa: W.S + 'x' + W.S, Entidades: W.ents.size, 'Recursos / población': W.res.e + ' Éter, ' + W.res.m + ' Mineral, ' + W.res.pop + '/' + W.res.popCap, FPS: Math.round(this.fps || 0) }, this._toast);
+      window.open('https://github.com/NUXX-G/Deriva-Web-Game/issues/new?template=1-fallo.yml', '_blank', 'noopener');
+    };
     bg.querySelector('#o-resume').onclick = () => this.closeModal();
     bg.querySelector('#o-surr').onclick = (e) => {
       if (e.target.dataset.sure) { this.cmd({ k: 'surrender' }); this.closeModal(); }
@@ -328,6 +335,7 @@ export class GameClient {
 
   // ---------------- bucle ----------------
   frame(dt) {
+    this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(dt, 0.001)) * 0.05 : 60;
     const now = performance.now();
     this.world.interpolate(now);
     this.input.update(dt);

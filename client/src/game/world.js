@@ -51,8 +51,15 @@ export class World {
       switch (a[0]) {
         case 'u': {
           e.type = a[2]; e.def = UNITS[a[2]]; e.owner = a[3];
-          if (isNew) { e.rx = a[4]; e.rz = a[5]; e.px = a[4]; e.pz = a[5]; e.rf = a[7]; e.pf = a[7]; e.hpShown = a[6]; }
-          else { e.px = e.rx; e.pz = e.rz; e.pf = e.rf; }
+          if (isNew) { e.rx = a[4]; e.rz = a[5]; e.px = a[4]; e.pz = a[5]; e.rf = a[7]; e.pf = a[7]; e.hpShown = a[6]; e.vx = 0; e.vz = 0; }
+          else {
+            const dt = Math.max(60, now - (e.t0 || now)) / 1000;
+            const nvx = (a[4] - e.x) / dt, nvz = (a[5] - e.z) / dt;
+            e.vx = Math.abs(nvx) < 12 ? nvx : 0; e.vz = Math.abs(nvz) < 12 ? nvz : 0;
+            e.px = e.rx; e.pz = e.rz; e.pf = e.rf;
+            // saltos grandes (rampas, islas, teletransportes): sin suavizar
+            if (Math.hypot(a[4] - e.rx, a[5] - e.rz) > 4) { e.rx = a[4]; e.rz = a[5]; }
+          }
           e.x = a[4]; e.z = a[5]; e.hp = a[6]; e.facing = a[7]; e.state = a[8]; e.carry = a[9];
           e.mask = a[10] || 0; e.lvl = a[11] || 1; e.acd = a[13] || null;
           e.maxHp = a[12] || e.def.hp; e.air = !!e.def.air; e.radius = e.def.radius; e.t0 = now; e.neutral = e.owner === 'n';
@@ -120,16 +127,25 @@ export class World {
 
   // interpolación de posiciones
   interpolate(now) {
+    const dt = Math.min(0.1, (now - (this.lastI || now)) / 1000);
+    this.lastI = now;
+    const kS = 1 - Math.exp(-dt * 14);
     for (const e of this.ents.values()) {
       if (e.t0 === undefined) continue;
-      const k = Math.min(1, (now - e.t0) / LERP_MS);
-      e.rx = e.px + (e.x - e.px) * k;
-      e.rz = e.pz + (e.z - e.pz) * k;
       if (e.kind === 'u') {
-        let d = e.facing - e.pf;
+        // posición prevista = última conocida + velocidad × tiempo transcurrido (máx. 0,15 s)
+        const ahead = Math.min(0.15, (now - e.t0) / 1000);
+        const tx = e.x + (e.vx || 0) * ahead, tz = e.z + (e.vz || 0) * ahead;
+        e.rx += (tx - e.rx) * kS;
+        e.rz += (tz - e.rz) * kS;
+        let d = e.facing - e.rf;
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
-        e.rf = e.pf + d * k;
+        e.rf += d * Math.min(1, dt * 12);
+      } else {
+        const k = Math.min(1, (now - e.t0) / LERP_MS);
+        e.rx = e.px + (e.x - e.px) * k;
+        e.rz = e.pz + (e.z - e.pz) * k;
       }
     }
   }

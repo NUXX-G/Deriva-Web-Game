@@ -1,0 +1,43 @@
+name: 💡 Proponer una idea o mejora
+description: Nuevas mecánicas, unidades, mapas, modos, mejoras de interfaz…
+title: "[Idea] "
+labels: ["idea", "sin-revisar"]
+body:
+  - type: dropdown
+    id: juego
+    attributes:
+      label: ¿Para qué juego?
+      options:
+        - Imperios (RTS)
+        - Duelo (shooter)
+        - La Corriente (carreras)
+        - Expedición (cooperativo)
+        - Portal / cuentas / general
+    validations:
+      required: true
+  - type: textarea
+    id: problema
+    attributes:
+      label: ¿Qué problema resuelve o qué echas en falta?
+      description: Explica la situación de juego en la que lo notaste. Ej. "En partidas de 20, no sé quién está atacando a quién".
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Tu propuesta
+      description: Cómo funcionaría. Cuanto más concreto (teclas, números, ejemplos), mejor.
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas que has pensado
+  - type: dropdown
+    id: importancia
+    attributes:
+      label: ¿Cuánto mejoraría el juego para ti?
+      options:
+        - Muchísimo, lo cambia todo
+        - Bastante
+        - Un detalle agradable

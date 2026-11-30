@@ -556,6 +556,39 @@ export class Game {
         u.stuck = 0; u.lastD = Infinity;
         break;
       }
+      case 'line': {
+        // formación dibujada: una posición por unidad a lo largo de una línea
+        const us = this.myUnits(pid, c.ids);
+        const x1 = num(c.x1), z1 = num(c.z1), x2 = num(c.x2), z2 = num(c.z2);
+        if (!us.length) return;
+        const L = Math.hypot(x2 - x1, z2 - z1);
+        const n = us.length;
+        let avgR = 0; for (const u of us) avgR += u.radius; avgR /= n;
+        const sp = avgR * 2.3 + 0.2;
+        const perRow = Math.max(1, Math.min(n, Math.floor(L / sp) + 1));
+        const ux = L > 0.01 ? (x2 - x1) / L : 1, uz = L > 0.01 ? (z2 - z1) / L : 0;
+        // fondo de la formación: perpendicular a la línea, hacia atrás (lado de las unidades)
+        let cx = 0, cz = 0; for (const u of us) { cx += u.x; cz += u.z; } cx /= n; cz /= n;
+        let px = -uz, pz = ux;
+        const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+        if ((cx - mx) * px + (cz - mz) * pz < 0) { px = -px; pz = -pz; }
+        // cuerpo a cuerpo delante, a distancia detrás
+        const sorted = [...us].sort((a, b) => ((a.def.attack?.range || 0) - (b.def.attack?.range || 0)));
+        const slots = [];
+        for (let i = 0; i < n; i++) {
+          const row = Math.floor(i / perRow), col = i % perRow;
+          const inRow = Math.min(perRow, n - row * perRow);
+          const off = inRow > 1 ? (col / (inRow - 1)) * Math.min(L, (inRow - 1) * sp) - Math.min(L, (inRow - 1) * sp) / 2 : 0;
+          slots.push([mx + ux * off + px * row * sp, mz + uz * off + pz * row * sp]);
+        }
+        const tgt = this.grid.nearestWalkable(mx, mz, 14);
+        sorted.forEach((u, i) => {
+          let [sx, sz] = slots[i];
+          if (!u.air && !this.grid.walkableAt(sx, sz)) { sx = mx; sz = mz; }
+          this.order(u, { type: 'move', x: sx, z: sz, key: 'p' + tgt, gx: mx, gz: mz, am: !!c.am, face: Math.atan2(-pz, -px) }, q);
+        });
+        break;
+      }
       case 'patrol': {
         for (const u of this.myUnits(pid, c.ids)) {
           this.order(u, { type: 'patrol', ax: u.x, az: u.z, bx: num(c.x), bz: num(c.z), leg: 1 }, q);
@@ -1050,9 +1083,23 @@ export class Game {
   speedMult(u) { return u.m.speed; }
 
   stepDir(u, dx, dz, dist, force = false) {
-    u.facing = Math.atan2(dz, dx);
-    const nx = u.x + dx * dist, nz = u.z + dz * dist;
+    // giro suave hacia la dirección deseada
+    const want = Math.atan2(dz, dx);
+    let da = want - u.facing;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    const turn = (u.air ? 7 : 11) * DT;
+    u.facing += Math.max(-turn, Math.min(turn, da));
     if (u.m.immobile && !force) return;
+    // aceleración: arrancan suave y frenan al girar bruscamente
+    if (!force) {
+      const accel = u.def.radius > 0.7 ? 3.5 : 6;
+      u.spd = Math.min(1, (u.spd || 0) + accel * DT);
+      const turnPenalty = Math.max(0.35, 1 - Math.abs(da) / Math.PI);
+      dist *= u.spd * turnPenalty;
+      u.movedTick = this.tick;
+    }
+    const nx = u.x + dx * dist, nz = u.z + dz * dist;
     if (u.air || force) { u.x = nx; u.z = nz; this.clampMap(u); return; }
     const g = this.grid;
     if (g.walkableAt(nx, nz)) { u.x = nx; u.z = nz; }
@@ -1159,6 +1206,7 @@ export class Game {
   updateUnit(u) {
     if (u.cd > 0) u.cd -= DT;
     for (const k in u.acd) if (u.acd[k] > 0) u.acd[k] -= DT;
+    if (u.movedTick !== this.tick - 1) u.spd = 0.25;
     if (!u.air) u.ride = this.errantSupport(u.x, u.z);
     this.calcMods(u);
     const def = u.def;
@@ -1314,7 +1362,7 @@ export class Game {
       }
     }
     const r = u.air ? this.moveAir(u, o.x, o.z) : this.moveTo(u, o.x, o.z, 0.15, o.key, () => { const j = this.grid.nearestWalkable(o.gx, o.gz, 14); return j >= 0 ? [j] : []; });
-    if (r === 1) { u.orders.shift(); u.stuck = 0; u.lastD = Infinity; }
+    if (r === 1) { if (o.face !== undefined) u.facing = o.face; u.orders.shift(); u.stuck = 0; u.lastD = Infinity; }
     else if (r === 2) { u.orders.shift(); if (u.owner) this.alert(this.P.get(u.owner), 'nopath', 'No hay camino hasta allí: construye un puente o espera a que anclen las islas', u.x, u.z, 8); }
   }
 
@@ -1351,6 +1399,13 @@ export class Game {
         // demasiado cerca para artillería: retroceder un poco
         if (u.stance !== 'hold') { const dx = u.x - t.x, dz = u.z - t.z, L = Math.hypot(dx, dz) || 1; this.stepDir(u, dx / L, dz / L, u.def.speed * DT); }
         return;
+      }
+      // micro automático: los tiradores retroceden ante cuerpo a cuerpo mientras recargan
+      if (a.range >= 4 && !u.air && t.kind === 'u' && t.def.attack && t.def.attack.range < 1.5 && !t.air
+        && ed < 1.6 && u.cd > 0.25 && u.stance !== 'hold' && !u.m.immobile) {
+        const dx = u.x - t.x, dz = u.z - t.z, L = Math.hypot(dx, dz) || 1;
+        const sp = u.def.speed * u.m.speed * DT;
+        if (this.grid.walkableAt(u.x + (dx / L) * 1.5, u.z + (dz / L) * 1.5)) { this.stepDir(u, dx / L, dz / L, sp, true); u.state = ST.MOVE; return; }
       }
       u.state = ST.ATTACK;
       u.facing = Math.atan2(t.z - u.z, t.x - u.x);

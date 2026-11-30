@@ -1,0 +1,102 @@
+name: 🐞 Informar de un fallo
+description: Algo no funciona como debería (errores, cuelgues, gráficos rotos, desconexiones…)
+title: "[Fallo] "
+labels: ["fallo", "sin-revisar"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por ayudar a mejorar DERIVA. Cuanto más concreto sea el informe, antes se arregla.
+        **Lo más útil de todo:** en el juego pulsa **F10 → Copiar informe técnico** y pégalo en el campo de abajo.
+  - type: dropdown
+    id: juego
+    attributes:
+      label: ¿En qué juego?
+      options:
+        - Imperios (RTS)
+        - Duelo (shooter)
+        - La Corriente (carreras)
+        - Expedición (cooperativo)
+        - Portal / menú / cuentas
+    validations:
+      required: true
+  - type: textarea
+    id: resumen
+    attributes:
+      label: ¿Qué ha pasado?
+      description: Una o dos frases. Ej. "Al construir una muralla sobre una rampa, los obreros se quedan atascados para siempre".
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      description: La secuencia exacta. Si no sabes reproducirlo, cuenta lo que estabas haciendo justo antes.
+      placeholder: |
+        1. Crear partida Estándar con 2 bots
+        2. Seleccionar 3 obreros y pulsar B → Muralla
+        3. Clic en el borde de la rampa y luego al otro lado
+        4. …
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: ¿Qué esperabas que pasara?
+    validations:
+      required: true
+  - type: dropdown
+    id: frecuencia
+    attributes:
+      label: ¿Con qué frecuencia pasa?
+      options:
+        - Siempre
+        - A menudo
+        - A veces
+        - Solo me ha pasado una vez
+    validations:
+      required: true
+  - type: dropdown
+    id: gravedad
+    attributes:
+      label: ¿Cómo de grave es?
+      options:
+        - Bloqueante (no se puede jugar / se cuelga / me echa)
+        - Grave (arruina la partida)
+        - Molesto (se puede seguir jugando)
+        - Visual o menor
+    validations:
+      required: true
+  - type: textarea
+    id: informe
+    attributes:
+      label: Informe técnico (F10 → Copiar informe técnico)
+      description: Incluye versión, navegador, tarjeta gráfica, datos de la partida y últimos errores. Se pega tal cual.
+      render: text
+  - type: textarea
+    id: partida
+    attributes:
+      label: Datos de la partida
+      description: Si no pegaste el informe técnico, rellena lo que sepas.
+      placeholder: |
+        Modo: Estándar · Jugadores: 6 (2 humanos + 4 bots) · Equipos / todos contra todos
+        Mi facción: La Forja · Minuto aproximado: 12:30 · Código de sala: ABCD
+  - type: input
+    id: dispositivo
+    attributes:
+      label: Dispositivo, sistema y navegador
+      placeholder: "PC Windows 11, Chrome 131, RTX 3060 · o · Móvil Android, Chrome"
+  - type: textarea
+    id: capturas
+    attributes:
+      label: Capturas o vídeo
+      description: Arrastra aquí imágenes o vídeos. Una captura de la consola (F12 → pestaña Consola) ayuda muchísimo si hay errores en rojo.
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Comprobaciones
+      options:
+        - label: He recargado con Ctrl + F5 y sigue pasando
+          required: true
+        - label: He buscado en los issues abiertos y no está ya informado
+          required: true

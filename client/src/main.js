@@ -10,6 +10,7 @@ import { crystalGeo, mineralGeo, addFog } from './game/models.js';
 import { GameClient } from './game/game.js';
 import { openHelp } from './ui/help.js';
 import { sfx, unlockAudio } from './game/audio.js';
+import { VERSION } from './report.js';
 
 const ui = document.getElementById('ui');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -121,7 +122,7 @@ const app = {
   start() {
     if (!this.name) this.name = 'Piloto' + Math.floor(100 + Math.random() * 900);
     this.backdrop = new MenuBackdrop();
-    this.showMenu();
+    this.showHub();
     net.connect();
     window.addEventListener('pointerdown', unlockAudio, { once: true });
     setInterval(() => { if (this.screen === 'menu' && net.ready) net.send({ t: 'listRooms' }); }, 3000);
@@ -131,11 +132,11 @@ const app = {
     this.myId = m.id;
     if (m.account) { this.account = m.account; this.name = m.account.name; }
     else { if (localStorage.getItem('deriva.acc')) localStorage.removeItem('deriva.acc'); this.account = null; if (m.name) this.name = m.name; }
-    if (this.screen === 'menu') this.renderAccount();
+    if (this.screen === 'menu' || this.screen === 'hub') this.renderAccount();
     if (this.screen === 'connecting') this.showMenu();
     net.send({ t: 'listRooms' });
     const hash = location.hash.replace('#', '').trim().toUpperCase();
-    if (!m.room && hash.length === 4 && this.screen === 'menu') net.send({ t: 'joinRoom', code: hash });
+    if (!m.room && hash.length === 4 && (this.screen === 'menu' || this.screen === 'hub')) net.send({ t: 'joinRoom', code: hash });
   },
 
   onDisconnect() {
@@ -173,7 +174,7 @@ const app = {
         if (m.token && m.account) toast('Sesión iniciada como ' + m.account.name, true);
         this.account = m.account;
         if (m.account) { this.name = m.account.name; localStorage.setItem('deriva.name', this.name); }
-        if (this.screen === 'menu') this.renderAccount();
+        if (this.screen === 'menu' || this.screen === 'hub') this.renderAccount();
         if (this.game && this.game.ended && m.account) this.game.showAccount?.(m.account);
         break;
       case 'leaderboard': this.leader = m.list; if (this.screen === 'menu') this.renderRooms(); break;
@@ -182,15 +183,70 @@ const app = {
     }
   },
 
-  // ---------------- menú principal ----------------
+  // ---------------- portal: todos los juegos ----------------
+  showHub() {
+    this.screen = 'hub';
+    if (!this.backdrop) this.backdrop = new MenuBackdrop();
+    location.hash = '';
+    const GAMES = [
+      { key: 'rts', name: 'Imperios', genre: 'Estrategia en tiempo real', players: '2-20 jugadores', color: '#d8b46a', ready: true,
+        desc: 'Levanta un imperio sobre islas que se mueven. Economía, tecnología, counters, diplomacia y batallas de hasta 20 jugadores.',
+        art: '<path d="M10 70 30 40 46 58 62 30 90 70z" fill="#5f9f4e"/><path d="M40 36h8v22h-8zM56 26h8v32h-8z" fill="#d8b46a"/><circle cx="74" cy="24" r="6" fill="#6ff0e6"/>' },
+      { key: 'duel', name: 'Duelo', genre: 'Shooter de arena en primera persona', players: '2-20 jugadores', color: '#ff6b5e', ready: false,
+        desc: 'Rondas rápidas en islas diminutas: gancho, propulsor de éter y armas de las tres facciones. Si caes al abismo, se acabó.',
+        art: '<circle cx="50" cy="45" r="22" fill="none" stroke="#ff6b5e" stroke-width="4"/><path d="M50 15v16M50 59v16M20 45h16M64 45h16" stroke="#eef1f7" stroke-width="4"/><circle cx="50" cy="45" r="4" fill="#ff6b5e"/>' },
+      { key: 'race', name: 'La Corriente', genre: 'Carreras de veleros de éter', players: '1-20 jugadores', color: '#6ff0e6', ready: false,
+        desc: 'Carreras a toda vela entre islas, con turbo de éter, rebufo y atajos. Personaliza tu velero: casco, velas, colores y estela.',
+        art: '<path d="M18 62h64l-10 10H28z" fill="#a87a4a"/><path d="M50 18v42L28 56z" fill="#eef1f7"/><path d="M54 24v34l20-4z" fill="#6ff0e6"/><path d="M6 78c12-6 24 6 36 0s24 6 36 0" stroke="#6ff0e6" stroke-width="3" fill="none"/>' },
+      { key: 'coop', name: 'Expedición', genre: 'Roguelike cooperativo', players: '1-20 jugadores', color: '#9be36f', ready: false,
+        desc: 'Explora islas generadas al azar con tus amigos, vence a los guardianes, consigue mejoras y derrota al Titán Errante.',
+        art: '<path d="M20 72 36 30l14 20 10-12 20 34z" fill="#4f5c68"/><circle cx="50" cy="28" r="7" fill="#9be36f"/><path d="M30 72h44" stroke="#9be36f" stroke-width="3"/>' },
+    ];
+    ui.innerHTML = `
+      <div class="hub">
+        <div class="hub-side">
+          <div class="brand"><h1>DERIVA</h1><span class="drift-line"></span>
+            <p>Un mundo partido en mil islas que flotan sobre las nubes. Elige cómo quieres conquistarlo.</p></div>
+          <div id="m-account"></div>
+          <div class="actions">
+            <button class="btn ghost" id="h-lore">De qué va DERIVA <small>Historia del mundo</small></button>
+          </div>
+        </div>
+        <div class="hub-games">
+          ${GAMES.map((g) => `<article class="game-card glass${g.ready ? '' : ' soon'}" style="--acc:${g.color}" data-game="${g.key}" tabindex="${g.ready ? 0 : -1}">
+            <svg viewBox="0 0 100 85" class="art" aria-hidden="true">${g.art}</svg>
+            <div class="gc-body">
+              <span class="gc-genre">${g.genre}</span>
+              <h2>${g.name}</h2>
+              <p>${g.desc}</p>
+              <div class="gc-foot"><span>${g.players}</span>${g.ready ? '<button class="btn primary small">Jugar</button>' : '<span class="badge">En desarrollo</span>'}</div>
+            </div>
+          </article>`).join('')}
+        </div>
+        <div class="menu-foot">${net.ready ? '' : 'Conectando con el servidor…'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game" target="_blank" rel="noopener">Código en GitHub</a> · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
+      </div>`;
+    this.renderAccount();
+    ui.querySelector('#h-lore').onclick = () => openHelp(ui, null, 0);
+    ui.querySelectorAll('.game-card').forEach((c) => {
+      const go = () => {
+        if (c.dataset.game === 'rts') { sfx('click'); this.showMenu(); }
+        else { toast('Este juego está en desarrollo. ¡Muy pronto!', true); }
+      };
+      c.onclick = go;
+      c.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    });
+  },
+
+  // ---------------- menú de Imperios (RTS) ----------------
   showMenu() {
     this.screen = 'menu';
     if (!this.backdrop) this.backdrop = new MenuBackdrop();
     ui.innerHTML = `
       <div class="menu">
         <div class="menu-col">
+          <button class="btn ghost small back" id="m-back">← Todos los juegos</button>
           <div class="brand">
-            <h1>DERIVA</h1>
+            <h1 class="sub-title">IMPERIOS</h1>
             <span class="drift-line"></span>
             <p>Estrategia en tiempo real sobre islas que flotan y se mueven. De 2 a 20 jugadores en el navegador.</p>
           </div>
@@ -209,7 +265,7 @@ const app = {
           <p class="hint" id="m-hint"></p>
           <div id="m-rooms"></div>
         </div>
-        <div class="menu-foot">${net.ready ? '' : 'Conectando con el servidor…'}</div>
+        <div class="menu-foot">${net.ready ? '' : 'Conectando con el servidor…'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
       </div>`;
     const saveName = () => {
       const nameIn = ui.querySelector('#m-name');
@@ -224,6 +280,7 @@ const app = {
       this.renderRooms();
     };
     ui.querySelector('#m-lore').onclick = () => openHelp(ui, null, 0);
+    ui.querySelector('#m-back').onclick = () => this.showHub();
     ui.querySelector('#m-create').onclick = () => { saveName(); this.ensureName(); net.send({ t: 'createRoom', mode: 'normal' }); sfx('click'); };
     ui.querySelector('#m-solo').onclick = () => { saveName(); this.ensureName(); this.soloPending = true; net.send({ t: 'createRoom', mode: 'rapida', public: false }); sfx('click'); };
     const join = () => { saveName(); this.ensureName(); const c = ui.querySelector('#m-code').value.trim().toUpperCase(); if (c.length !== 4) { toast('El código tiene 4 caracteres'); return; } net.send({ t: 'joinRoom', code: c }); };
@@ -290,7 +347,7 @@ const app = {
     }
     if (hint) hint.textContent = 'Partidas públicas en este servidor. Haz clic para unirte.';
     if (!this.rooms.length) { box.innerHTML = '<p class="hint" style="margin:0">Todavía no hay salas. Crea una y pásales el código a tus amigos.</p>'; return; }
-    box.innerHTML = this.rooms.map((r) => `<div class="room-item" data-code="${r.code}" tabindex="0" role="button">
+    box.innerHTML = this.rooms.filter((r) => !r.game || r.game === 'rts').map((r) => `<div class="room-item" data-code="${r.code}" tabindex="0" role="button">
       <b>${esc(r.name)}</b><span class="code">${r.code}</span>
       <span>${MODES[r.mode]?.name || r.mode} · ${r.players}/${r.max} jugadores${r.state !== 'lobby' ? ' · en curso' : ''}</span></div>`).join('');
     box.querySelectorAll('.room-item').forEach((el) => {

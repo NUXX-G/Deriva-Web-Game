@@ -71,6 +71,9 @@ export class Input {
     this.wallGhost.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(40 * 3).fill(1), 3);
     this.wallGhost.visible = false;
     this.wallGhost.frustumCulled = false;
+    this.lineGhost = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 0.5), new THREE.MeshBasicMaterial({ color: '#7be38f', transparent: true, opacity: 0.6, depthWrite: false }));
+    this.lineGhost.visible = false;
+    app.root.add(this.lineGhost);
     app.root.add(this.ghost, this.ghostFoot, this.bridgeLine, this.wallGhost);
 
     this.h = {
@@ -187,6 +190,7 @@ export class Input {
     if (e.button === 1) { this.drag = { type: 'pan', x: e.clientX, y: e.clientY, t: this.camera.goal.clone() }; e.preventDefault(); return; }
     if (e.button === 2) {
       if (this.mode) { this.setMode(null); return; }
+      if (this.myUnits().length) { this.drag = { type: 'rline', x: e.clientX, y: e.clientY, shift: e.shiftKey }; return; }
       this.smartCommand(e.clientX, e.clientY, e.shiftKey);
       return;
     }
@@ -203,6 +207,17 @@ export class Input {
     if (this.drag.type === 'pan') {
       const k = this.camera.dist / innerHeight * 1.6;
       this.camera.goal.set(this.drag.t.x - (e.clientX - this.drag.x) * k, 0, this.drag.t.z - (e.clientY - this.drag.y) * k);
+    } else if (this.drag.type === 'rline') {
+      const d = Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y);
+      const a = this.ground(this.drag.x, this.drag.y), b = this.ground(e.clientX, e.clientY);
+      if (d > 18 && a && b) {
+        const L = Math.hypot(b.x - a.x, b.z - a.z);
+        this.lineGhost.position.set((a.x + b.x) / 2, 0.15, (a.z + b.z) / 2);
+        this.lineGhost.scale.set(Math.max(0.3, L), 1, 1);
+        this.lineGhost.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+        this.lineGhost.visible = true;
+        this.drag.line = [a, b];
+      }
     } else if (this.drag.type === 'box') {
       const x0 = Math.min(this.drag.x, e.clientX), y0 = Math.min(this.drag.y, e.clientY);
       const w = Math.abs(e.clientX - this.drag.x), h = Math.abs(e.clientY - this.drag.y);
@@ -214,6 +229,17 @@ export class Input {
     const d = this.drag;
     this.drag = null;
     this.box.style.display = 'none';
+    if (d && d.type === 'rline' && e.button === 2) {
+      this.lineGhost.visible = false;
+      if (d.line) {
+        const [a, b] = d.line;
+        const ids = this.myUnits().map((u) => u.id);
+        this.send({ k: 'line', ids, x1: a.x, z1: a.z, x2: b.x, z2: b.z, q: d.shift });
+        this.app.view.showMarker((a.x + b.x) / 2, (a.z + b.z) / 2, '#7be38f');
+        sfx('move');
+      } else this.smartCommand(e.clientX, e.clientY, d.shift);
+      return;
+    }
     if (!d || d.type !== 'box' || e.button !== 0) return;
     const W = this.world;
     const w = Math.abs(e.clientX - d.x), h = Math.abs(e.clientY - d.y);
