@@ -29,29 +29,37 @@ function ribbonMaterial(uTime) {
       #include <fog_pars_fragment>
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+      float fb(vec2 p){ return n(p) * 0.5 + n(p * 2.03 + 1.7) * 0.3 + n(p * 4.1 + 3.1) * 0.2; }
       void main(){
         float u = vUv.x; float s = vUv.y;
         float a = abs(u);
-        // flujo: vetas que corren hacia delante
-        float flow = n(vec2(u * 6.0, s * 0.08 - uTime * 2.4)) * 0.6 + n(vec2(u * 14.0, s * 0.25 - uTime * 5.0)) * 0.4;
-        float streak = smoothstep(0.62, 0.95, flow);
-        vec3 deep = vec3(0.003, 0.018, 0.05), mid = vec3(0.006, 0.09, 0.14), hi = vec3(0.35, 0.95, 0.85);
-        // más profunda en el centro, más clara hacia los bordes (como agua)
-        vec3 col = mix(deep, mid, 0.25 + flow * 0.55 + a * 0.25);
-        col += hi * streak * 0.28;
-        // línea central discontinua y marcas de distancia
-        float dash = step(0.5, fract(s / 12.0)) * smoothstep(0.03, 0.0, a);
-        col += vec3(0.7, 0.95, 1.0) * dash * 0.35;
-        float tick = smoothstep(0.93, 1.0, fract(s / 50.0)) * smoothstep(0.75, 0.6, a);
-        col += vec3(1.0, 0.8, 0.45) * tick * 0.18;
-        // bordes que brillan (la "corriente de rebote"), finos y nítidos
-        float edge = smoothstep(0.955, 0.995, a);
-        float rim = smoothstep(0.82, 0.955, a) * (1.0 - edge);
-        col += vec3(0.05, 0.4, 0.5) * rim * 0.4;
-        col = mix(col, vec3(0.4, 1.0, 0.92) * 1.15, edge);
-        // chispas
-        float sp = step(0.988, h(floor(vec2(u * 30.0, s * 0.6 - uTime * 8.0))));
-        col += vec3(0.8, 1.0, 1.0) * sp * 0.6;
+        // la Corriente: un río de éter. Flujo deformado (domain warp) que corre hacia delante,
+        // venas brillantes estilo cáustica y espuma rota en las orillas. Nada de líneas de carril.
+        vec2 p = vec2(u * 3.2, s * 0.045);
+        vec2 w = vec2(fb(p + vec2(0.0, -uTime * 0.55)), fb(p * 1.3 + vec2(5.2, -uTime * 0.8)));
+        float flow = fb(p * 1.6 + w * 1.8 + vec2(0.0, -uTime * 1.1));
+        // cáusticas: crestas finas donde el ruido cruza 0.5
+        float cau = 1.0 - smoothstep(0.0, 0.06, abs(fb(vec2(u * 5.5, s * 0.11) + w * 1.4 + vec2(0.0, -uTime * 1.6)) - 0.5));
+        float cau2 = 1.0 - smoothstep(0.0, 0.04, abs(fb(vec2(u * 9.0, s * 0.2) + w * 2.0 + vec2(3.0, -uTime * 2.6)) - 0.5));
+        vec3 deep = vec3(0.012, 0.02, 0.085), mid = vec3(0.0, 0.16, 0.22), shallow = vec3(0.05, 0.42, 0.46), hi = vec3(0.55, 1.0, 0.92);
+        float depth = smoothstep(0.0, 0.9, a) * 0.7 + flow * 0.5;
+        vec3 col = mix(deep, mid, smoothstep(0.15, 0.7, depth));
+        col = mix(col, shallow, smoothstep(0.75, 1.1, depth) * 0.6);
+        col += hi * (cau * 0.22 + cau2 * 0.12) * (0.4 + flow);
+        // vetas largas de corriente (indican el sentido sin ser marcas pintadas)
+        float streak = smoothstep(0.7, 0.95, n(vec2(u * 7.0, s * 0.05 - uTime * 3.2)));
+        col += hi * streak * 0.12;
+        // orillas: espuma rota en vez de una línea
+        float foamN = fb(vec2(u * 12.0, s * 0.35 - uTime * 2.0));
+        float edge = smoothstep(0.86 + foamN * 0.08, 0.99, a);
+        col = mix(col, vec3(0.75, 1.0, 0.97), edge * 0.9);
+        col += vec3(0.1, 0.55, 0.6) * smoothstep(0.7, 0.9, a) * 0.25;
+        // destellos que viajan con la corriente
+        // (puntos redondos y suaves: las celdas rectangulares de antes parecían marcas de carril)
+        vec2 gp = vec2(u * 10.0, s * 0.35 - uTime * 3.2); vec2 gi = floor(gp), gf2 = fract(gp) - 0.5;
+        float on = step(0.93, h(gi)); vec2 off = vec2(h(gi + 3.1), h(gi + 7.7)) - 0.5;
+        float sp = on * smoothstep(0.16, 0.0, length((gf2 - off * 0.6) * vec2(1.0, 0.5)));
+        col += vec3(0.8, 1.0, 0.98) * sp * (0.35 + 0.35 * sin(uTime * 6.0 + h(gi) * 20.0));
         float alpha = mix(0.9, 1.0, edge);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>

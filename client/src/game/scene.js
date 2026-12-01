@@ -6,6 +6,32 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+
+// Etalonaje final (en espacio de pantalla, tras el tone mapping): contraste, saturación, viraje
+// sombras-frías / luces-cálidas (el "atardecer de éter" de DERIVA), viñeta y un grano muy leve.
+// Cada juego ajusta los valores con stage.setGrade().
+const GRADE = {
+  uniforms: {
+    tDiffuse: { value: null }, uTime: { value: 0 },
+    uContrast: { value: 1.12 }, uSat: { value: 1.15 }, uVig: { value: 0.32 }, uGrain: { value: 0.025 },
+    uShadow: { value: new THREE.Color('#2a2a6a') }, uHigh: { value: new THREE.Color('#ffd9a0') }, uSplit: { value: 0.12 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uContrast, uSat, uVig, uGrain, uSplit; uniform vec3 uShadow, uHigh; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb;
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, uSat);
+      c = (c - 0.5) * uContrast + 0.5;
+      // viraje: las sombras tiran a índigo y las luces a latón
+      c += (uShadow - 0.5) * uSplit * (1.0 - smoothstep(0.0, 0.55, l)) + (uHigh - 0.5) * uSplit * smoothstep(0.45, 1.0, l);
+      vec2 q = vUv - 0.5; c *= 1.0 - uVig * smoothstep(0.25, 0.85, dot(q, q) * 2.2);
+      c += (h(vUv * 917.0 + uTime) - 0.5) * uGrain;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a);
+    }`,
+};
 
 export const settings = {
   quality: +(localStorage.getItem('deriva.quality') ?? (navigator.hardwareConcurrency >= 8 ? 2 : 1)), // 0 baja, 1 media, 2 alta
@@ -120,9 +146,19 @@ export class Stage {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.82);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
+      this.grade = new ShaderPass(GRADE);
+      this.composer.addPass(this.grade);
     }
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+
+  // etalonaje por juego/escena; sin argumentos vuelve al de por defecto
+  setGrade(o = {}) {
+    if (!this.grade) return;
+    const u = this.grade.uniforms, d = { contrast: 1.12, sat: 1.15, vig: 0.32, grain: 0.025, split: 0.12, shadow: '#2a2a6a', high: '#ffd9a0' }, v = { ...d, ...o };
+    u.uContrast.value = v.contrast; u.uSat.value = v.sat; u.uVig.value = v.vig; u.uGrain.value = v.grain; u.uSplit.value = v.split;
+    u.uShadow.value.set(v.shadow); u.uHigh.value.set(v.high);
   }
 
   // aspecto de partida (más contraste) o de menú (más luminoso)
@@ -172,6 +208,7 @@ export class Stage {
 
   render(dt) {
     this.time.value += dt;
+    if (this.grade) this.grade.uniforms.uTime.value = this.time.value % 100;
     this.clouds.material.uniforms.uCam.value.copy(this.camera.position);
     this.clouds.position.x = this.camera.position.x;
     this.clouds.position.z = this.camera.position.z;

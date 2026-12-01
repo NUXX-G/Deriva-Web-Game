@@ -96,7 +96,8 @@
 .ch-help b { color: var(--laton); }
 
 .ctags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.ctag { position: absolute; left: 0; top: 0; display: none; text-align: center; font: 600 11px var(--ui); }
+.ctag { position: absolute; left: 0; top: 0; display: none; text-align: center; font: 700 12px var(--ui); }
+.ctag b { padding: 1px 7px; border-radius: 3px; background: rgba(8, 10, 24, 0.72); text-shadow: none; }
 .ctag i { display: block; width: 48px; height: 4px; margin: 2px auto 0; background: rgba(0, 0, 0, 0.5); border-radius: 2px; overflow: hidden; }
 .ctag u { display: block; height: 100%; background: #6fe08f; }
 .ctag.down u { background: #ff6b5e; }

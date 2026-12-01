@@ -24,6 +24,37 @@ const now = () => performance.now() / 1000;
 const _v = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
+// Suelo pintado: manchas en espacio de mundo que mezclan hierba, hierba seca y tierra, solo en las
+// caras horizontales (el acantilado conserva su roca). Rompe el verde plano y da escala al terreno.
+function paintedGround(B) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+  const a = new THREE.Color(B.ground), b = new THREE.Color(B.ground2);
+  const dry = a.clone().lerp(new THREE.Color(B.key === 'abismo' ? '#6a5a9a' : '#d6b86a'), 0.45);
+  const dirt = new THREE.Color(B.rock).lerp(new THREE.Color('#5a4030'), 0.5);
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uA: { value: a }, uB: { value: b }, uDry: { value: dry }, uDirt: { value: dirt } });
+    sh.vertexShader = `varying vec3 vWp; varying float vUp;
+` + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      vWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vUp = normalize(mat3(modelMatrix) * objectNormal).y;`);
+    sh.fragmentShader = `uniform vec3 uA, uB, uDry, uDirt; varying vec3 vWp; varying float vUp;
+      float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }
+      float gf(vec2 p){ return gn(p) * 0.55 + gn(p * 2.1 + 3.7) * 0.3 + gn(p * 4.3 + 7.1) * 0.15; }
+` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        if (vUp > 0.8) {
+          vec2 p = vWp.xz;
+          float n1 = gf(p * 0.06), n2 = gf(p * 0.19 + 11.0), n3 = gf(p * 0.7 + 5.0);
+          vec3 g = mix(uA, uB, smoothstep(0.32, 0.72, n1));
+          g = mix(g, uDry, smoothstep(0.6, 0.8, n2) * 0.8);
+          g = mix(g, uDirt, smoothstep(0.74, 0.86, n2 * 0.6 + n1 * 0.5) * 0.85);
+          g *= 0.9 + n3 * 0.2;
+          float shade = clamp(dot(vColor.rgb, vec3(0.333)) / max(0.05, dot(uA, vec3(0.333))), 0.6, 1.1);
+          diffuseColor.rgb = g * shade;
+        }`);
+  };
+  return m;
+}
+
 export class CoopClient {
   constructor({ stage, net, init, ui, toast }) {
     this.stage = stage; this.net = net; this.init = init; this.ui = ui; this._toast = toast;
@@ -111,7 +142,7 @@ export class CoopClient {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx); geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 }));
+    const ground = new THREE.Mesh(geo, paintedGround(B));
     ground.receiveShadow = true; g.add(ground);
     // detalles del suelo: matas, flores del color del bioma y piedrecitas
     {
@@ -132,8 +163,10 @@ export class CoopClient {
       };
       const area = Math.PI * this.isl.base * this.isl.base;
       const tuft = new THREE.ConeGeometry(0.06, 0.32, 3); tuft.translate(0, 0.16, 0);
+      // normales hacia arriba: la mata se ilumina como el suelo y no sale como una espina oscura
+      { const nn = tuft.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0); }
       const g1 = new THREE.Color(B.ground), g2 = new THREE.Color(B.ground2);
-      scatter(tuft, Math.min(5000, Math.floor(area * 0.45)), (c) => c.copy(g1).lerp(g2, RND()).multiplyScalar(1.05 + RND() * 0.35), 0.8, 1.8);
+      scatter(tuft, Math.min(5000, Math.floor(area * 0.45)), (c) => c.copy(g1).lerp(g2, RND() * 0.6).multiplyScalar(1.1 + RND() * 0.3), 1.2, 2.4);
       const flower = new THREE.IcosahedronGeometry(0.09, 0); flower.translate(0, 0.28, 0);
       const fl = [B.accent, '#ffffff', '#ffd36b', '#ff9ac0'];
       if (B.key !== 'abismo' && B.key !== 'paramo') scatter(flower, Math.floor(area * 0.05), (c) => c.set(fl[Math.floor(RND() * fl.length)]), 0.8, 1.4);
@@ -190,9 +223,14 @@ export class CoopClient {
     sky.top.value.set(B.sky[0]); sky.mid.value.set(B.sky[1]); sky.low.value.set(B.sky[2]);
     st.scene.fog.color.set(B.fog); st.scene.fog.near = 70; st.scene.fog.far = 260;
     cu.uCol.value.set(B.key === 'abismo' ? '#6a5a9a' : '#ffffff'); cu.uShade.value.set(B.key === 'abismo' ? '#1a1430' : '#8f9fd6'); cu.uFar.value.set(B.fog);
-    st.sun.color.set(B.key === 'paramo' ? '#ffc08a' : B.key === 'abismo' ? '#b8a0ff' : '#fff4dc'); st.sun.intensity = B.key === 'abismo' ? 2.2 : 3.2;
-    st.sunOffset.set(-40, 70, 30);
-    st.hemi.color.set(B.key === 'abismo' ? '#8a7ad0' : '#eef4ff'); st.hemi.groundColor.set(B.ground2); st.hemi.intensity = B.key === 'abismo' ? 1.0 : 1.35;
+    // luz con carácter: sol cálido y rasante (sombras largas que dibujan la forma) y un cielo de
+    // relleno flojo y teñido del bioma, en vez de un blanco plano que lo lavaba todo
+    st.sun.color.set(B.key === 'paramo' ? '#ffb070' : B.key === 'abismo' ? '#b8a0ff' : '#ffe6b8'); st.sun.intensity = B.key === 'abismo' ? 2.2 : 2.9;
+    st.sunOffset.set(-55, 48, 34);
+    st.hemi.color.set(B.key === 'abismo' ? '#8a7ad0' : B.sky[1]); st.hemi.groundColor.set(B.key === 'abismo' ? '#1a1430' : '#3a3050'); st.hemi.intensity = B.key === 'abismo' ? 0.9 : 0.85;
+    st.setGrade(B.key === 'abismo' ? { contrast: 1.15, sat: 1.1, vig: 0.42, split: 0.16, shadow: '#1a0f40', high: '#a0fff4' } : { contrast: 1.1, sat: 1.02, vig: 0.38, split: 0.14 });
+    if (B.key !== 'abismo') { cu.uCol.value.set('#e4e2ef'); cu.uShade.value.set('#6f7bb4'); }
+    if (st.bloom) st.bloom.threshold = 0.93;
     if (st.bloom) { st.bloom.strength = B.key === 'abismo' ? 0.8 : 0.5; st.bloom.threshold = 0.85; }
   }
 
@@ -748,7 +786,7 @@ export class CoopClient {
     s.sun.color.copy(sv.sunCol); s.sun.intensity = sv.sunI; s.sunOffset.copy(sv.sunOff);
     s.hemi.color.copy(sv.hemiC); s.hemi.groundColor.copy(sv.hemiG); s.hemi.intensity = sv.hemiI;
     if (s.bloom && sv.bloom) [s.bloom.strength, s.bloom.threshold, s.bloom.radius] = sv.bloom;
-    s.puffs.visible = true; s.setLook(false);
+    s.puffs.visible = true; s.setLook(false); s.setGrade();
   }
 }
 

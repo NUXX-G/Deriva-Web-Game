@@ -9,10 +9,10 @@
 import { DASH } from './defs.js';
 
 export const BIOMES = [
-  { key: 'pradera', name: 'Praderas sin nombre', ground: '#7fb85a', ground2: '#5f9a48', rock: '#8a8478', accent: '#d8b46a', fog: '#cfe3c0', sky: ['#3a6fb0', '#bfe0f0', '#f4f0dc'], trees: 0.5, ruins: 0.2 },
-  { key: 'bosque', name: 'Bosque Hondo', ground: '#4f8f3c', ground2: '#3a6e2e', rock: '#6a5a48', accent: '#c07bff', fog: '#a8c89a', sky: ['#1f4a5e', '#a8d090', '#e8f0c0'], trees: 1, ruins: 0.1 },
-  { key: 'paramo', name: 'Páramo de Ceniza', ground: '#8a7a62', ground2: '#6a5a4a', rock: '#4b4550', accent: '#ff8a3a', fog: '#d8a884', sky: ['#3b2a52', '#e8875a', '#ffc98f'], trees: 0.15, ruins: 0.5 },
-  { key: 'ruinas', name: 'Ruinas Aladas', ground: '#a9c98a', ground2: '#8fb070', rock: '#d9d3c4', accent: '#9fd8ff', fog: '#d6e8f8', sky: ['#1d55c0', '#acd8ff', '#f0f8ff'], trees: 0.25, ruins: 1 },
+  { key: 'pradera', name: 'Praderas sin nombre', ground: '#6cab3c', ground2: '#3f7f2e', rock: '#8a8478', accent: '#d8b46a', fog: '#a9cdb6', sky: ['#3a6fb0', '#bfe0f0', '#f4f0dc'], trees: 0.5, ruins: 0.2 },
+  { key: 'bosque', name: 'Bosque Hondo', ground: '#3f8a36', ground2: '#245a2a', rock: '#6a5a48', accent: '#c07bff', fog: '#7fa894', sky: ['#1f4a5e', '#a8d090', '#e8f0c0'], trees: 1, ruins: 0.1 },
+  { key: 'paramo', name: 'Páramo de Ceniza', ground: '#a0704a', ground2: '#6a4232', rock: '#4b4550', accent: '#ff8a3a', fog: '#c98a6a', sky: ['#3b2a52', '#e8875a', '#ffc98f'], trees: 0.15, ruins: 0.5 },
+  { key: 'ruinas', name: 'Ruinas Aladas', ground: '#86bb57', ground2: '#4f8a3e', rock: '#d9d3c4', accent: '#9fd8ff', fog: '#a9c4ea', sky: ['#1d55c0', '#acd8ff', '#f0f8ff'], trees: 0.25, ruins: 1 },
   { key: 'abismo', name: 'Ojo del Abismo', ground: '#4a4a6a', ground2: '#35354f', rock: '#2a2838', accent: '#6ff0e6', fog: '#4a3f6e', sky: ['#0b0820', '#3b2a6e', '#8a5ab0'], trees: 0, ruins: 0.6 },
 ];
 

@@ -152,7 +152,15 @@ export function buildTheme(key, group, t) {
       const w = f.w / 2 + 2;
       for (const z of [-w, w]) {
         metalParts.push(painted(at(new THREE.CylinderGeometry(0.15, 0.18, 9, 6), 0, 4.5, z), '#c9944a').applyMatrix4(m));
-        parts.push(painted(at(new THREE.BoxGeometry(0.08, 3.2, 1.8), 0.4, 6.8, z), z > 0 ? '#e8433a' : '#3a8ee8').applyMatrix4(m));
+        // gallardete de cola de golondrina, ondeando hacia atrás (el viento de la Corriente)
+        const fl = new THREE.Shape();
+        fl.moveTo(0, 8.4); fl.bezierCurveTo(-1.2, 8.7, -2.2, 8.0, -3.4, 8.2); fl.lineTo(-2.4, 7.0); fl.lineTo(-3.4, 5.8);
+        fl.bezierCurveTo(-2.2, 5.6, -1.2, 6.1, 0, 5.6); fl.lineTo(0, 8.4);
+        const flag = new THREE.ExtrudeGeometry(fl, { depth: 0.06, bevelEnabled: false, curveSegments: 6 });
+        parts.push(painted(at(flag, -0.1, 0, z - 0.03), z > 0 ? '#c8352e' : '#2f78c8').applyMatrix4(m));
+        const band = new THREE.Shape(); band.moveTo(0, 8.4); band.lineTo(-0.45, 8.45); band.lineTo(-0.45, 5.62); band.lineTo(0, 5.6);
+        metalParts.push(painted(at(new THREE.ExtrudeGeometry(band, { depth: 0.09, bevelEnabled: false }), -0.1, 0, z - 0.045), '#e0bd72').applyMatrix4(m));
+        metalParts.push(painted(at(new THREE.SphereGeometry(0.28, 8, 6), 0, 9.1, z), '#e0bd72').applyMatrix4(m));
       }
     }
   }

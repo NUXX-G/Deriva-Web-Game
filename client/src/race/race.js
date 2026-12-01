@@ -545,7 +545,9 @@ export class RaceClient {
       // surcos de éter (marcas de derrape persistentes) y cortina de espuma del color del nivel
       const near0 = o.mesh.position.distanceTo(cam.position) < 160;
       const onRib = !(st.air || (st.fl & 4)) && !(st.falling || (st.fl & 8)) && hopT <= 0;
-      if (drifting && onRib && near0) {
+      // solo derrapes sostenidos: el de los rivales llega a tramos por red y dejaba trazos sueltos
+      o.driftT = drifting ? (o.driftT || 0) + dt : 0;
+      if (drifting && onRib && near0 && o.driftT > 0.2) {
         const col = TIER_COLORS[tier];
         const base = this.worldPos({ s: st.s, l: st.l, h: 0.07 - PHYS.hover });
         const Rf = new THREE.Vector3(fr.rx, fr.ry, fr.rz);

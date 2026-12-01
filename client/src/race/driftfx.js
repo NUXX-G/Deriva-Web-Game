@@ -7,7 +7,8 @@
 // =====================================================================
 import * as THREE from 'three';
 
-export const TIER_COLORS = ['#e6fffb', '#6ff0e6', '#ffb347', '#c07bff'];
+// nivel 0 en turquesa suave (antes blanco puro: los surcos parecían pintura de carril)
+export const TIER_COLORS = ['#7fe9df', '#6ff0e6', '#ffb347', '#c07bff'];
 const LIFE = 4.5;
 
 export class SkidMarks {
@@ -24,6 +25,9 @@ export class SkidMarks {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('born', new THREE.BufferAttribute(this.born, 1).setUsage(THREE.DynamicDrawUsage));
+    // borde del surco (-1 izquierda, +1 derecha) para difuminar los lados
+    const edge = new Float32Array(maxSegs * 4); for (let i = 0; i < maxSegs * 4; i++) edge[i] = (i % 2) ? 1 : -1;
+    g.setAttribute('e', new THREE.BufferAttribute(edge, 1));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     this.geo = g;
     this.uTime = { value: 0 };
@@ -31,11 +35,11 @@ export class SkidMarks {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       uniforms: { uTime: this.uTime, uLife: { value: LIFE } },
-      vertexShader: `attribute float born; varying vec3 vC; varying float vA;
+      vertexShader: `attribute float born; attribute float e; varying vec3 vC; varying float vA; varying float vE;
         uniform float uTime; uniform float uLife;
-        void main(){ vC = color; float age = uTime - born; vA = clamp(1.0 - age / uLife, 0.0, 1.0); vA = vA * vA;
+        void main(){ vC = color; vE = e; float age = uTime - born; vA = clamp(1.0 - age / uLife, 0.0, 1.0); vA = vA * vA;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `varying vec3 vC; varying float vA; void main(){ if (vA <= 0.0) discard; gl_FragColor = vec4(vC * vA * 1.4, vA); }`,
+      fragmentShader: `varying vec3 vC; varying float vA; varying float vE; void main(){ if (vA <= 0.0) discard; float s = 1.0 - smoothstep(0.15, 1.0, abs(vE)); float a = vA * s; gl_FragColor = vec4(vC * a * 0.38, a); }`,
     });
     this.mesh = new THREE.Mesh(g, mat);
     this.mesh.frustumCulled = false;
@@ -50,7 +54,7 @@ export class SkidMarks {
     const prev = this.last.get(key);
     const a = p.clone().addScaledVector(right, -w), b = p.clone().addScaledVector(right, w);
     if (prev && prev.p.distanceToSquared(p) < 0.3) return; // demasiado cerca: espera
-    if (prev && prev.p.distanceToSquared(p) < 40) {
+    if (prev && prev.p.distanceToSquared(p) < 196) {
       const i = this.head;
       this.head = (this.head + 1) % this.max;
       this.n = Math.min(this.max, this.n + 1);
