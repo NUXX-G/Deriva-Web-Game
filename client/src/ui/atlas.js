@@ -86,7 +86,7 @@ export function atlasSVG() {
     <circle cx="855" cy="560" r="80" class="hit"/>
     ${island(830, 560, 20, 31, '#c9b48a')}${island(885, 535, 14, 37, '#c9b48a')}${island(880, 595, 16, 41, '#c9b48a')}${island(800, 615, 10, 43, '#c9b48a')}${island(925, 575, 9, 47, '#c9b48a')}
     <path d="M822 548l16 16M838 548l-16 16" class="ink thick"/><path d="M885 525v-14l9 4-9 4" class="ink-fill flag"/>
-    <text x="855" y="650" class="label center">ISLOTES DEL DESAFÍO</text><text x="855" y="670" class="sub center">Duelo</text>
+    <text x="880" y="642" class="label center small">ISLOTES DEL DESAFÍO</text><text x="880" y="662" class="sub center">Duelo</text>
   </g>
 
   <!-- Más allá de los Faros -->
@@ -108,7 +108,7 @@ export function atlasSVG() {
       <path d="M-11 -10l-6 -5M11 -10l6 -5" class="ink"/>
       <circle cx="0" cy="2" r="2.6" class="ether-dot"/><path d="M-3 -16h2M1 -16h2" stroke="#6ff0e6" stroke-width="1.4"/>
     </g></g>
-    <text x="150" y="290" class="label center">MÁS ALLÁ DE LOS FAROS</text><text x="150" y="310" class="sub center">Expedición · islas sin nombre</text>
+    <text x="92" y="282" class="label center">MÁS ALLÁ</text><text x="92" y="304" class="label center">DE LOS FAROS</text><text x="92" y="324" class="sub center">Expedición</text><text x="92" y="341" class="sub center">islas sin nombre</text>
     <text x="318" y="246" class="note">Hic sunt titanes</text>
   </g>
 

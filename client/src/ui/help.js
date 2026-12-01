@@ -276,7 +276,7 @@ export function openHelp(root, onClose, startAt = 0, kind = 'rts') {
   const secs = (kind !== 'rts' && gameSections(kind)) || sections();
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="help glass" role="dialog" aria-label="Cómo se juega">
+  bg.innerHTML = `<div class="help plate" role="dialog" aria-label="Cómo se juega">
     <nav><h2>Cómo se juega</h2>${secs.map(([t], i) => `<button data-i="${i}">${t}</button>`).join('')}</nav>
     <article><button class="btn small ghost close">Cerrar (Esc)</button><div class="body"></div></article></div>`;
   root.appendChild(bg);

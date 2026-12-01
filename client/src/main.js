@@ -127,6 +127,9 @@ const app = {
 
   start() {
     if (!this.name) this.name = 'Piloto' + Math.floor(100 + Math.random() * 900);
+    // el enlace con el que se entró (#CODIGO): showHub() limpia el hash, así que se guarda antes
+    const h = location.hash.replace('#', '').trim().toUpperCase();
+    this.entryCode = /^[A-Z0-9]{4}$/.test(h) ? h : null;
     this.backdrop = new MenuBackdrop();
     this.showHub();
     net.connect();
@@ -140,9 +143,14 @@ const app = {
     else { if (localStorage.getItem('deriva.acc')) localStorage.removeItem('deriva.acc'); this.account = null; if (m.name) this.name = m.name; }
     if (this.screen === 'menu' || this.screen === 'hub') this.renderAccount();
     if (this.screen === 'connecting') this.showMenu();
+    const foot = ui.querySelector('.menu-foot .conn'); if (foot) foot.remove();
     net.send({ t: 'listRooms' });
-    const hash = location.hash.replace('#', '').trim().toUpperCase();
-    if (!m.room && hash.length === 4 && (this.screen === 'menu' || this.screen === 'hub')) net.send({ t: 'joinRoom', code: hash });
+    const code = this.entryCode || location.hash.replace('#', '').trim().toUpperCase();
+    this.entryCode = null;
+    if (!m.room && code.length === 4 && (this.screen === 'menu' || this.screen === 'hub')) net.send({ t: 'joinRoom', code });
+    // partida que se dejó a medias: se pregunta en vez de meter al jugador a la fuerza
+    this.pending = m.pending && m.pending.code !== code ? m.pending : null;
+    this.renderPending();
   },
 
   onDisconnect() {
@@ -184,7 +192,11 @@ const app = {
         if (this.game && this.game.ended && m.account) this.game.showAccount?.(m.account);
         break;
       case 'leaderboard': this.leader = m.list; if (this.screen === 'menu') this.renderRooms(); break;
-      case 'left': this.room = null; if (this.game) this.leaveGame(); location.hash = ''; this.showMenu(); break;
+      case 'left':
+        this.room = null; location.hash = '';
+        if (this.dropping) { this.dropping = false; toast('Partida abandonada', true); break; } // se quedó en el portal
+        if (this.game) this.leaveGame();
+        this.showMenu(); break;
       case 'kicked': this.room = null; location.hash = ''; this.showMenu(); toast('El anfitrión te ha expulsado de la sala'); break;
     }
   },
@@ -205,16 +217,16 @@ const app = {
     const order = ['rts', 'race', 'coop', 'duel'];
     ui.innerHTML = `
       <div class="hub atlas-hub">
-        <div class="hub-side">
+        <div class="hub-side plate">
           <div class="brand"><h1>DERIVA</h1><span class="drift-line"></span>
             <p>Hace mil años la Gran Piedra de Éter se partió y el mundo quedó flotando sobre un mar de nubes. Esta es la carta del archipiélago: elige adónde zarpar.</p></div>
           <div class="actions"><button class="btn ghost" id="h-lore">De qué va DERIVA <small>Historia del mundo</small></button></div>
           <div id="m-account"></div>
           <nav class="destinos" aria-label="Destinos">${order.map((k) => `<button class="dest" data-game="${k}" style="--acc:${GAME_DEFS[k].color}"><b>${esc(GAME_DEFS[k].name)}</b><small>${esc(PLACES[k].place)}</small></button>`).join('')}</nav>
-          <div class="ficha glass" id="h-ficha"></div>
+          <div class="ficha plate" id="h-ficha"></div>
         </div>
         <div class="atlas">${atlasSVG()}</div>
-        <div class="menu-foot">${net.ready ? '' : 'Conectando con el servidor…'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game" target="_blank" rel="noopener">Código en GitHub</a> · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
+        <div class="menu-foot">${net.ready ? '' : '<span class="conn">Conectando con el servidor… </span>'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game" target="_blank" rel="noopener">Código en GitHub</a> · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
       </div>`;
     this.renderAccount();
     ui.querySelector('#h-lore').onclick = () => openHelp(ui, null, 0);
@@ -239,6 +251,7 @@ const app = {
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(k); } });
     });
     show(this.menuKind || 'rts');
+    this.renderPending();
   },
 
   // ---------------- menú de Imperios (RTS) ----------------
@@ -258,16 +271,14 @@ const app = {
     const soloHint = kind === 'rts' ? 'Partida rápida contra un bot' : 'Tú contra ' + G.soloBots + ' bots';
     ui.innerHTML = `
       <div class="menu" data-kind="${kind}" style="--acc:${G.color}">
-        <div class="menu-col">
+        <div class="menu-col plate">
           <button class="btn ghost small back" id="m-back">← Todos los juegos</button>
           <div class="brand">
             <span class="menu-seal">${esc(VOICE[0])}</span>
             <h1 class="sub-title">${esc(G.name.toUpperCase())}</h1>
             <span class="drift-line"></span>
-            <p>${esc(G.tagline)} ${esc(G.desc)}</p>
-            <blockquote class="menu-quote">${esc(VOICE[1])}<cite>— ${esc(VOICE[2])}</cite></blockquote>
+            <p>${esc(G.tagline)}</p>
           </div>
-          <div id="m-account"></div>
           <div class="actions">
             <button class="btn primary" id="m-create">Crear partida <small>${createHint}</small></button>
             <div class="join-row"><input type="text" id="m-code" maxlength="4" placeholder="CÓDIGO" aria-label="Código de sala"><button class="btn" id="m-join">Unirse</button></div>
@@ -275,14 +286,16 @@ const app = {
             <button class="btn ghost" id="m-lore">De qué va DERIVA <small>Historia</small></button>
             <button class="btn ghost" id="m-help">Cómo se juega <small>F1</small></button>
           </div>
+          <div id="m-account"></div>
+          <blockquote class="menu-quote">${esc(VOICE[1])}<cite>— ${esc(VOICE[2])}</cite></blockquote>
         </div>
         <div class="spacer"></div>
-        <div class="rooms glass">
+        <div class="rooms plate">
           <div class="seg tabs" id="m-tabs"><button data-tab="rooms" aria-pressed="${this.tab !== 'rank'}">Salas abiertas</button><button data-tab="rank" aria-pressed="${this.tab === 'rank'}">Clasificación</button></div>
           <p class="hint" id="m-hint"></p>
           <div id="m-rooms"></div>
         </div>
-        <div class="menu-foot">${net.ready ? '' : 'Conectando con el servidor…'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
+        <div class="menu-foot">${net.ready ? '' : '<span class="conn">Conectando con el servidor… </span>'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
       </div>`;
     const saveName = () => {
       const nameIn = ui.querySelector('#m-name');
@@ -305,6 +318,7 @@ const app = {
     ui.querySelector('#m-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
     ui.querySelector('#m-help').onclick = () => openHelp(ui, null, 0, kind);
     this.renderRooms();
+    this.renderPending();
   },
 
   // caja de cuenta del menú principal
@@ -348,13 +362,28 @@ const app = {
   },
 
   ensureName() { net.send(this.helloMsg()); },
-  helloMsg() { return { t: 'hello', name: this.name, token: localStorage.getItem('deriva.token'), acc: localStorage.getItem('deriva.acc') || undefined }; },
+  // resume: volver solo a la partida si se entró con su enlace o se estaba dentro (reconexión tras un corte)
+  helloMsg() { return { t: 'hello', name: this.name, token: localStorage.getItem('deriva.token'), acc: localStorage.getItem('deriva.acc') || undefined, resume: !!(this.room || this.game || this.entryCode) }; },
+
+  renderPending() {
+    document.getElementById('pending-bar')?.remove();
+    const p = this.pending;
+    if (!p || this.game || (this.screen !== 'hub' && this.screen !== 'menu')) return;
+    const G = GAME_DEFS[p.kind] || GAME_DEFS.rts;
+    const bar = document.createElement('div');
+    bar.id = 'pending-bar'; bar.className = 'pending plate'; bar.style.setProperty('--acc', G.color);
+    bar.innerHTML = `<span><b>Tienes una partida de ${esc(G.name)} a medias</b><small>Sala ${esc(p.code)} · ${p.state === 'playing' ? 'sigue en juego sin ti' : 'te espera en la sala'}</small></span>
+      <button class="btn primary small" id="pb-back">Volver a la partida</button><button class="btn ghost small" id="pb-drop">Abandonarla</button>`;
+    ui.appendChild(bar);
+    bar.querySelector('#pb-back').onclick = () => { this.pending = null; bar.remove(); net.send({ t: 'joinRoom', code: p.code }); };
+    bar.querySelector('#pb-drop').onclick = () => { this.pending = null; this.dropping = true; bar.remove(); net.send({ t: 'leaveRoom' }); };
+  },
 
   renderRooms() {
     const box = ui.querySelector('#m-rooms');
     if (!box) return;
     const foot = ui.querySelector('.menu-foot');
-    if (foot) foot.textContent = net.ready ? '' : 'Conectando con el servidor…';
+    if (foot && net.ready) foot.querySelector('.conn')?.remove();
     const hint = ui.querySelector('#m-hint');
     if (this.tab === 'rank') {
       if (hint) hint.textContent = 'Los mejores jugadores registrados según su ELO. Gana partidas para subir.';
@@ -383,7 +412,7 @@ const app = {
     const G = GAME_DEFS[kind];
     ui.innerHTML = `<div class="lobby" data-kind="${kind}" style="--acc:${G.color}">
       <div class="lobby-main">
-        <div class="lobby-head">
+        <div class="lobby-head plate">
           <div><span class="kicker">${esc(G.name)}</span><h2 id="l-name"></h2><span id="l-sub" style="color:var(--nube-3)"></span></div>
           <div class="room-code"><span>Código de sala (clic para copiar el enlace)</span><b id="l-code" title="Copiar enlace"></b></div>
         </div>
@@ -397,7 +426,7 @@ const app = {
           <span class="grow"></span>
           <span id="l-host-tools"></span>
         </div>
-        <div class="slots glass" id="l-slots"></div>
+        <div class="slots plate" id="l-slots"></div>
         <div class="lobby-bar">
           <button class="btn ghost" id="l-leave">Salir</button>
           <button class="btn ghost" id="l-help">Cómo se juega</button>
@@ -408,8 +437,8 @@ const app = {
         </div>
       </div>
       <div class="lobby-side">
-        <div class="faction-info glass" id="l-fac"></div>
-        <div class="chat glass"><div class="log" id="l-log"></div><input type="text" id="l-chat" maxlength="200" placeholder="Escribe en el chat y pulsa Intro"></div>
+        <div class="faction-info plate" id="l-fac"></div>
+        <div class="chat plate"><div class="log" id="l-log"></div><input type="text" id="l-chat" maxlength="200" placeholder="Escribe en el chat y pulsa Intro"></div>
       </div>
     </div>`;
     ui.querySelector('#l-leave').onclick = () => { net.send({ t: 'leaveRoom' }); };

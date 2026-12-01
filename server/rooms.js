@@ -22,6 +22,8 @@ function send(client, msg) {
 
 // ¿sigue existiendo la sala? (para reconectar sin avisos de error si ya se cerró)
 export function roomExists(code) { return rooms.has(code); }
+// resumen para avisar al volver al portal de que hay una partida a medias
+export function roomBrief(code) { const r = rooms.get(code); return r ? { code: r.code, kind: r.kind, state: r.state } : null; }
 
 export function listRooms() {
   const out = [];
