@@ -758,7 +758,9 @@ export class RaceClient {
     // doblones del astillero: por puesto, estilo de derrape y objetos que acertaste
     const mine = sum.players.find((p) => p.id === this.init.you);
     let reward = 0;
-    if (mine) { const n = sum.players.length; reward = 30 + Math.max(0, n - mine.stats.place) * 25 + Math.round((mine.stats.style || 0) / 150) + (mine.stats.hits || 0) * 15 + (mine.stats.place === 1 ? 80 : 0); addDoblones(reward); }
+    // con cuenta los abona el servidor; como invitado se guardan en este navegador
+    if (mine?.stats.reward != null) reward = mine.stats.reward;
+    else if (mine) { const n = sum.players.length; reward = 30 + Math.max(0, n - mine.stats.place) * 25 + Math.round((mine.stats.style || 0) / 150) + (mine.stats.hits || 0) * 15 + (mine.stats.place === 1 ? 80 : 0); addDoblones(reward); }
     this.reward = reward;
     this.lock?.release(); this.menu?.remove(); this.menu = null;
     const rows = [...sum.players].sort((a, b) => a.stats.place - b.stats.place);

@@ -192,6 +192,7 @@ const app = {
         if (this.game && this.game.ended && m.account) this.game.showAccount?.(m.account);
         break;
       case 'leaderboard': this.leader = m.list; if (this.screen === 'menu') this.renderRooms(); break;
+      case 'shipyard': this.garage?.setYard?.(m.data); break;
       case 'left':
         this.room = null; location.hash = '';
         if (this.dropping) { this.dropping = false; toast('Partida abandonada', true); break; } // se quedó en el portal
@@ -451,7 +452,7 @@ const app = {
     };
     const lt = ui.querySelector('#l-teams');
     if (lt) lt.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && this.isHost()) net.send({ t: 'roomCfg', teamsMode: b.dataset.v }); };
-    if (kind === 'race') this.garage = new BoatEditor(ui.querySelector('#l-fac'), () => this.sendLook());
+    if (kind === 'race') this.garage = new BoatEditor(ui.querySelector('#l-fac'), () => this.sendLook(), this.account ? { send: (msg) => net.send(msg) } : null);
     ui.querySelector('#l-chat').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { const t = e.target.value.trim(); if (t) net.send({ t: 'chat', text: t }); e.target.value = ''; }
     });

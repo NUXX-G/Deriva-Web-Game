@@ -121,3 +121,20 @@ export function recordGame(summary, modeName) {
   }
   dirty = true;
 }
+
+// ---------------- astillero de La Corriente (doblones y mejoras, en el servidor) ----------------
+import { UPGRADES, UP_MAX, UP_COST } from '../shared/race/boat.js';
+function yard(u) { u.shipyard ||= { doblones: 0, up: {} }; return u.shipyard; }
+export function shipyardOf(key) { const u = db.users[key]; if (!u) return null; const y = yard(u); return { doblones: y.doblones, up: { ...y.up } }; }
+export function creditDoblones(key, n) { const u = db.users[key]; if (!u || !(n > 0)) return; yard(u).doblones += Math.min(1000, Math.round(n)); dirty = true; }
+export function buyUpgrade(key, upKey) {
+  const u = db.users[key]; if (!u) return { error: 'Inicia sesión para comprar mejoras' };
+  if (!UPGRADES.some((x) => x.key === upKey)) return { error: 'Esa mejora no existe' };
+  const y = yard(u), lv = y.up[upKey] | 0;
+  if (lv >= UP_MAX) return { error: 'Ya está al máximo' };
+  if (y.doblones < UP_COST[lv]) return { error: 'No tienes doblones suficientes' };
+  y.doblones -= UP_COST[lv]; y.up[upKey] = lv + 1; dirty = true;
+  return { ok: true };
+}
+// recompensa de una carrera (la misma fórmula que ve el cliente)
+export function raceReward(st, n) { return 30 + Math.max(0, n - st.place) * 25 + Math.round((st.style || 0) / 150) + (st.hits || 0) * 15 + (st.place === 1 ? 80 : 0); }

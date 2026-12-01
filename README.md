@@ -8,7 +8,7 @@
 ![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ed)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-blue)
 
-**Jugar:** https://nelsonfardilha2dam.alwaysdata.net
+**Jugar:** https://deriva.nelsonffkarlsson.com · réplica: https://nelsonfardilha2dam.alwaysdata.net
 
 > Hace mil años la Gran Piedra de Éter que sostenía el mundo se partió. Los continentes quedaron flotando, hechos pedazos, sobre un mar infinito de nubes. Los cronistas lo llaman *el Quiebre*; los obreros lo llaman *"el lunes"*. Desde entonces todo deriva.
 
@@ -29,7 +29,7 @@ Todo lo que se ve y se oye en DERIVA (modelos 3D, texturas, iconos, música de m
 5. [Tecnología](#tecnología)
 6. [Rendimiento](#rendimiento)
 7. [Pruebas y CI](#pruebas-y-ci)
-8. [Instalar con Docker (uno o dos servidores con Tailscale)](#instalar-con-docker)
+8. [Instalar con Docker (uno o dos servidores)](#instalar-con-docker) · [producción actual](#producción-derivanelsonffkarlssoncom)
 9. [Desarrollo local](#desarrollo-local)
 10. [Despliegue en alwaysdata](#despliegue-en-alwaysdata)
 11. [Configuración](#configuración)
@@ -76,33 +76,33 @@ Cada jugador dirige una de las tres facciones asimétricas en un mapa procedural
 
 ### La Corriente · carreras de veleros de éter
 
-Un arcade de carreras con el espíritu de los grandes de la época de PS2, pero sobre ríos de éter colgados del cielo y con veleros en vez de coches.
+Un arcade de carreras con el espíritu de los grandes de la época de PS2 (y una pizca de karts), pero sobre ríos de éter colgados del cielo y con veleros en vez de coches.
 
-- **Un derrape de los buenos.** Mantén `Espacio` mientras giras: el velero da un saltito, cruza la popa y entra en derrape. **Se carga en tres niveles** (chispas cian, naranjas y violetas) y al soltar sale disparado con un **mini-turbo**. El timón abre o cierra el ángulo. Los derrapes dan **puntos de estilo** con combo si se encadenan, y se pierden si tocas el borde.
-- **Cuatro circuitos** procedurales con identidad propia: el Anillo de los Faros al atardecer, el Cañón de la Forja entre chimeneas humeantes, las Raíces de la Espesura bajo arcos de raíces y las Cumbres de los Alados entre columnas de mármol. Peralte, saltos sobre cascadas de éter, placas de turbo y cristales.
-- **Turbo, rebufo y embestidas** para tirar a los rivales al abismo.
-- **Taller del velero** en la sala: casco (Balandro, Galeón de la Forja, Catamarán celeste), vela, colores y estela, con vista previa 3D.
-- Modos: **Gran Premio**, **Sprint**, **Eliminación** (cae el último cada 25 s) y **Resistencia**. Mando y controles táctiles.
+- **Un derrape de los buenos.** Mantén `Espacio` mientras giras: el velero da un saltito, cruza la popa y entra en derrape. **Se carga en tres niveles** (chispas cian, naranjas y violetas) y al soltar sale disparado con un **mini-turbo**. Los derrapes dan **puntos de estilo** con combo; se pierden si tocas el borde.
+- **Control de coche:** el timón se suaviza con la velocidad y, al soltarlo, la Corriente te endereza hacia el sentido de la pista. El ratón queda capturado mientras corres; `Esc` pausa y `Q` abandona.
+- **Objetos al estilo de los karts:** cajas de éter que cruzan la pista dan seta de vapor, arpón, arpón buscador, mina, escudo de faro, rayo de tormenta o nube de tinta (mejores cuanto más atrás vas). Se usan con `E`. Opción de sala *Carrera limpia*.
+- **Nueve circuitos** procedurales: Anillo de los Faros, Cañón de la Forja, Raíces de la Espesura, Cumbres de los Alados, Cascadas de Éter, Espiral del Vértigo, Fundición Negra, Gran Vuelta del Archipiélago y Ojo de la Tormenta. Peralte, **saltos sobre cascadas**, **lomas** para volar un poco, placas de turbo y cristales.
+- **Astillero:** casco, vela, colores y estela; **mejoras** (velas, quilla, timón, caldera) que se compran con los **doblones** que ganas corriendo; y un **pintor de velas** píxel a píxel con simetría y emblemas que ven todos los rivales.
+- Turbo, rebufo y embestidas. Modos **Gran Premio**, **Sprint**, **Eliminación** y **Resistencia**. Mando y controles táctiles.
 
 ### Duelo · shooter de arena en primera persona
 
-Rondas cortas, islotes diminutos y cero piedad, con la sensación de los shooters de arena de movimiento rápido.
+Rondas cortas, islotes y cero piedad, con la sensación de los shooters de arena de movimiento rápido (la referencia es STRAFTAT).
 
-- **Movimiento a lo Quake/Source:** aceleración en el aire con *air strafe*, **saltos encadenados** (mantén `Espacio`), **deslizamiento** con impulso, *slide-jump*, **propulsor de éter** con dos cargas y escalones automáticos. Un buen jugador pasa de 9 a más de 20 m/s.
-- **Un mapa nuevo en cada ronda**, generado por semilla, con tres arquetipos (corona, mesetas, anillo) y tres temas de facción. Tiene puentes, casetas con tejado accesible y **plataformas de salto que dibujan su trayectoria**.
-- **Empiezas con las manos vacías**: ocho armas repartidas por el mapa (revólver de remaches, escopeta de clavos, ametralladora de vapor, rifle de éter, ballesta de espinas, lanzaesporas, jabalina alada…). Cuando se vacían, **se lanzan** a la cara de alguien.
-- **Patada** que empuja: el abismo es la mejor arma. Si alguien cae justo después de recibir tu golpe, la baja es tuya.
-- **Tormenta de éter** para cerrar las rondas largas. Modos **A rondas**, **Por equipos** y **Caos** (tres minutos con reaparición).
+- **Movimiento a lo Quake/Source:** *air strafe*, **saltos encadenados**, **deslizamiento** con impulso y *slide-jump*, **propulsor de éter**, **encaramarse a bordes** y **salto de pared** (hasta dos seguidos). Un buen jugador pasa de 9 a más de 20 m/s.
+- **Un mapa nuevo en cada ronda**, generado por semilla: cinco arquetipos (corona, mesetas, anillo, **fortaleza** y **archipiélago**) y tres temas de facción, con **torres de vigía**, **pasarelas elevadas**, **ruinas con ventanas**, casetas con tejado, puentes con escaleras y plataformas de salto que dibujan su trayectoria.
+- **Veinte armas** que se recogen del suelo: revólver, pistolas gemelas, trabuco, escopeta de clavos, gatling de vapor, carabina, aguijón, rifle de éter y rifle de cristal, ballesta, lanzaesporas, **lanzacohetes** (con salto-cohete), granadero, arpón, jabalina, lanzaespinos, **sable con estocada** y **martillo** que manda al abismo… Vacías, **se lanzan**.
+- **Patada** que empuja: el abismo es la mejor arma. El retroceso va al arma, no a la cámara.
+- Si solo quedan bots, se reparten la ronda en 3 s (`Intro` para pasar ya); si nadie se hace daño, llega antes la **tormenta de éter**. Modos **A rondas**, **Por equipos** y **Caos**.
 
-### Expedición · roguelike cooperativo
+### Expedición · roguelike cooperativo de supervivencia
 
-Una expedición más allá de los Faros, por una cadena de islas generadas al azar, hasta plantaros ante el **Titán Errante**.
+Una expedición más allá de los Faros, por una cadena de islas generadas al azar, hasta plantaros ante el **Titán Errante**. Al estilo de los grandes "supervivientes": **tus armas disparan solas**; tú te mueves, esquivas y eliges.
 
-- **Un héroe por facción:** el **Martillo de la Forja** (golpes en arco, metralla y el salto Yunque), el **Druida de la Espesura** (esporas que buscan, raíces que frenan y una arboleda que cura y levanta) y la **Exploradora de los Alados** (flechas que atraviesan, abanico de plumas y el Vendaval).
-- **En cada isla:** se explora, se usan los altares, se enciende el **Faro roto**, se vence a su **guardián** y cada uno elige **una mejora de tres**. Hay quince mejoras apilables, de rareza común, rara y legendaria.
-- **Un director de amenaza:** las oleadas crecen con el reloj (Calma, Brisa, Viento… TITÁNICO). Entretenerse sale caro.
-- **Criaturas con personalidad** (Errantes, Cuervos de éter, Vainas de esporas, Fuegos fatuos, Brutos de piedra) y **cuatro guardianes** cuyos golpes **se anuncian en el suelo**.
-- **Caer no es morir:** un compañero cerca te levanta. Solo se pierde si caéis todos.
+- **Hordas que crecen sin parar** en cada isla. Recoge el **éter** que sueltan y, al subir de nivel, **elige 1 de 3** sin que se pare la partida: un arma nueva (hasta 6), subir una que ya tienes (hasta nivel 5) o un pasivo.
+- **Once armas automáticas:** martillazo, esporas que buscan, flechas que atraviesan, metralla, orbes que giran, calor de fragua, raíces, rayo que salta, yunque, abanico de plumas y vendaval. **Diecisiete pasivos** (daño, cadencia, imán de éter, área, reflejo, pluma de fénix…).
+- **Un héroe por facción** con su arma de salida: Martillo de la Forja, Druida de la Espesura y Exploradora de los Alados.
+- A los 2:20 el **Faro despierta a su guardián** (o antes con `E`); cuatro guardianes con golpes **anunciados en el suelo** y el Titán al final. **Caer no es morir:** un compañero cerca te levanta.
 
 ---
 
@@ -323,19 +323,23 @@ En el navegador, un fotograma de Duelo cuesta unos 0,3 ms de CPU (lógica y rend
 ```bash
 npm test             # todo lo siguiente, en orden
 npm run sim -- 4 3 rapida   # Imperios: 4 bots, 3 minutos
-npm run sim:race     # La Corriente: 6 bots en cada circuito
+npm run sim:race     # La Corriente: 6 bots en cada uno de los 9 circuitos (con objetos)
 npm run sim:duel     # Duelo: rondas, equipos, caos y 20 bots
-npm run sim:coop     # Expedición: grupos de 2, 4 y 12 bots
+node server/duel/stairtest.js   # Duelo: se suben todas las escaleras de 24 mapas (cliente + servidor)
+node server/duel/stalltest.js   # Duelo: las rondas avanzan aunque solo queden bots
+node server/duel/flytest.js     # Duelo: el anti-vuelo aguanta a un cliente tramposo
+npm run sim:coop     # Expedición: grupos de 2, 3, 4 y 12 bots
 npm run test:rooms   # servidor real + WebSocket: crea salas, añade bots y juega
 ```
 
-Cada simulación falla si una partida no termina, si nadie puntúa o si un tick se pasa de presupuesto. `test:rooms` arranca el servidor de verdad y juega por WebSocket. Ya ha cazado un fallo que las simulaciones no veían: una sala de carreras que no se cerraba nunca.
+Cada simulación falla si una partida no termina, si nadie puntúa o si un tick se pasa de presupuesto. `test:rooms` arranca el servidor de verdad y juega por WebSocket.
 
 Cada *push* a `main` ejecuta `.github/workflows/deploy.yml`:
 
-1. **test:** `npm ci`, compilación, las cuatro simulaciones, la prueba de salas y la comprobación de que el servidor responde en `/health`.
+1. **test:** `npm ci`, compilación, todas las simulaciones y pruebas, y `/health`.
 2. **imagen:** construye la imagen Docker y la publica en `ghcr.io/nuxx-g/deriva-web-game` (`:latest` y `:<sha>`).
-3. **deploy:** despliega por SSH en alwaysdata y comprueba `/health`.
+3. **casa:** actualiza el contenedor del servidor de casa (saltando por el VPS) y comprueba que `https://deriva.nelsonffkarlsson.com/health` responde **con ese mismo commit**.
+4. **deploy:** despliega también en alwaysdata.
 
 ---
 
@@ -373,6 +377,28 @@ docker compose up -d
 cd deploy/frontal && cp .env.example .env       # DOMINIO + TS_AUTHKEY + PESADO=100.x.y.z
 docker compose up -d
 ```
+
+### Producción: deriva.nelsonffkarlsson.com
+
+Es una variante C de "dos servidores" que no necesita que el VPS esté en Tailscale (ficheros en [`deploy/tunel/`](deploy/tunel)):
+
+```mermaid
+flowchart LR
+  J[Jugadores] -- HTTPS / WSS --> A
+  subgraph VPS [VPS público]
+    A[Apache + Let's Encrypt<br/>deriva.conf] --> L[127.0.0.1:3300]
+  end
+  L <== túnel SSH inverso ==> C
+  subgraph Casa [Servidor de casa]
+    C[deriva-tunel.service] --- D[Docker: DERIVA<br/>127.0.0.1:3300]
+  end
+```
+
+- El juego corre en el **servidor de casa** con `docker compose` (imagen de ghcr.io) y solo escucha en `127.0.0.1:3300`.
+- `deriva-tunel.service` (systemd) abre un **túnel SSH inverso** hacia el VPS: el puerto 3300 del VPS llega al juego y el 2223 al SSH de casa (para desplegar). La clave del túnel está limitada en el VPS a esos dos puertos (`restrict,permitlisten=…`).
+- En el VPS, **Apache** sirve el dominio con certificado de **Let's Encrypt** y reenvía HTTP y WebSocket al túnel. Nada de casa queda abierto a internet.
+- GitHub Actions despliega con los secretos `DERIVA_SSH_KEY` y `DERIVA_KNOWN_HOSTS` (huellas de los dos servidores fijadas).
+- Si algún día el VPS entra en Tailscale, basta con apuntar Apache a `100.x.y.z:3300` y apagar el túnel.
 
 ---
 

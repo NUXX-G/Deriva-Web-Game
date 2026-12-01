@@ -27,8 +27,10 @@ const STAT = (v, min, max) => Math.round(((v - min) / (max - min)) * 70 + 30);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class BoatEditor {
-  constructor(box, onChange) {
-    this.box = box; this.onChange = onChange;
+  // remote: { send } si hay sesión iniciada (doblones y mejoras viven en el servidor)
+  constructor(box, onChange, remote = null) {
+    this.box = box; this.onChange = onChange; this.remote = remote; this.yard = null;
+    if (remote) remote.send({ t: 'shipyard' });
     this.look = loadLook();
     box.innerHTML = `<h3>Astillero</h3><div class="tag">Así te verán los demás en la Corriente.</div>
       <canvas class="garage-view" width="560" height="300"></canvas>
@@ -71,8 +73,16 @@ export class BoatEditor {
     this.onChange?.(this.look);
   }
 
+  // respuesta del servidor: doblones y niveles reales
+  setYard(data) {
+    if (!data) return;
+    this.yard = data;
+    const patch = {}; for (const u of UPGRADES) patch[u.key] = data.up[u.key] | 0;
+    this.look = { ...this.look, ...patch }; saveLook(this.look); this.renderOpts(); this.onChange?.(this.look);
+  }
+
   renderOpts() {
-    const L = this.look, cash = doblones();
+    const L = this.look, cash = this.remote ? (this.yard?.doblones ?? 0) : doblones();
     this.box.querySelector('#g-cash').textContent = cash.toLocaleString('es-ES');
     const sw = (key, list, cur) => `<div class="sw-row">${list.map((c, i) => `<button class="sw${i === cur ? ' on' : ''}" data-k="${key}" data-v="${i}" style="background:${c}" aria-label="Color ${i + 1}"></button>`).join('')}</div>`;
     this.box.querySelector('#g-opts').innerHTML = `
@@ -80,7 +90,7 @@ export class BoatEditor {
       <div class="hulls">${HULLS.map((h, i) => `<button class="hull${i === L.hull ? ' on' : ''}" data-k="hull" data-v="${i}">
         <b>${h.name}</b><small>${h.desc}</small>
         <span class="bars"><i style="--w:${STAT(h.top, 68, 80)}%">Punta</i><i style="--w:${STAT(h.accel, 24, 35)}%">Aceleración</i><i style="--w:${STAT(h.turn, 1.85, 2.4)}%">Manejo</i></span></button>`).join('')}</div>
-      <div class="g-label">Mejoras del astillero</div>
+      <div class="g-label">Mejoras del astillero</div>${this.remote ? '' : '<p class="g-note">Como invitado, tus mejoras solo cuentan contra bots. <b>Inicia sesión</b> para que valgan también contra otras personas.</p>'}
       <div class="ups">${UPGRADES.map((u) => { const lv = L[u.key] | 0, cost = UP_COST[lv]; return `<div class="up">
         <span><b>${u.name}</b><small>${u.desc}</small></span><i class="pips">${[0, 1, 2].map((k) => `<u class="${k < lv ? 'on' : ''}"></u>`).join('')}</i>
         ${lv >= UP_MAX ? '<em>Al máximo</em>' : `<button class="btn small ${cash >= cost ? 'primary' : ''}" data-up="${u.key}" ${cash >= cost ? '' : 'disabled'}>${cost} ⛁</button>`}</div>`; }).join('')}</div>
@@ -92,7 +102,7 @@ export class BoatEditor {
       <div class="g-label">Estela de éter</div>${sw('tr', TRAILS, L.tr)}`;
     this.box.querySelector('#g-opts').onclick = (e) => {
       const up = e.target.closest('[data-up]');
-      if (up) { const u = up.dataset.up, lv = this.look[u] | 0; if (lv < UP_MAX && spend(UP_COST[lv])) this.apply({ [u]: lv + 1 }); return; }
+      if (up) { const u = up.dataset.up, lv = this.look[u] | 0; if (this.remote) { this.remote.send({ t: 'buyUp', k: u }); return; } if (lv < UP_MAX && spend(UP_COST[lv])) this.apply({ [u]: lv + 1 }); return; }
       if (e.target.closest('[data-paint]')) { this.openPainter(); return; }
       const b = e.target.closest('[data-k]'); if (!b) return;
       this.apply({ [b.dataset.k]: +b.dataset.v });

@@ -4,7 +4,7 @@
 import { createGame } from './games.js';
 import { GAMES, sanitizeOpts } from '../shared/games.js';
 import { MODES, MAX_PLAYERS, MIN_PLAYERS, FACTIONS, TICK_RATE, SNAP_EVERY, PLAYER_COLORS, BOT_LEVELS } from '../shared/defs.js';
-import { register, login, logout, leaderboard, recordGame, accountView, byToken } from './accounts.js';
+import { register, login, logout, leaderboard, recordGame, accountView, byToken, shipyardOf, creditDoblones, buyUpgrade, raceReward } from './accounts.js';
 
 const rooms = new Map();
 const BOT_NAMES = ['Aurelia', 'Brontes', 'Cirro', 'Dédalo', 'Estela', 'Fénix', 'Galerna', 'Halcyon', 'Ícaro', 'Jaspe', 'Kairos', 'Lumen', 'Mistral', 'Nimbo', 'Orión', 'Pólux', 'Quimera', 'Rayo', 'Siroco', 'Tifón', 'Umbra', 'Vega', 'Zéfiro'];
@@ -76,6 +76,8 @@ export function handle(client, m) {
     case 'logout': if (client.accToken) logout(client.accToken); client.account = null; client.accToken = null; send(client, { t: 'account', account: null }); break;
     case 'me': if (client.account) send(client, { t: 'account', account: accountView(client.account) }); break;
     case 'leaderboard': send(client, { t: 'leaderboard', list: leaderboard() }); break;
+    case 'shipyard': send(client, { t: 'shipyard', data: client.account ? shipyardOf(client.account) : null }); break;
+    case 'buyUp': { const res = buyUpgrade(client.account, String(m.k || '')); if (res.error) send(client, { t: 'error', text: res.error }); send(client, { t: 'shipyard', data: client.account ? shipyardOf(client.account) : null }); break; }
     case 'listRooms': send(client, { t: 'rooms', rooms: listRooms() }); break;
     case 'createRoom': {
       leave(client);
@@ -274,6 +276,19 @@ function destroy(r) {
   rooms.delete(r.code);
 }
 
+// mejoras del astillero que valen de verdad: las compradas en el servidor (con cuenta). Las que dice
+// el navegador de un invitado solo cuentan si no corre contra ningún otro humano.
+function trustedLook(s, order) {
+  const look = { ...(s.look || {}) };
+  const keys = ['uv', 'uq', 'ut', 'ub'];
+  if (s.bot) { for (const k of keys) delete look[k]; return look; }
+  const acc = s.client?.account && shipyardOf(s.client.account);
+  if (acc) { for (const k of keys) look[k] = acc.up[k] | 0; return look; }
+  const otherHumans = order.some((o) => o !== s && !o.bot);
+  if (otherHumans) for (const k of keys) delete look[k];
+  return look;
+}
+
 function startGame(r) {
   const facs = Object.keys(FACTIONS);
   // normalizar equipos a 0..n-1
@@ -285,7 +300,7 @@ function startGame(r) {
   else order.sort(() => Math.random() - 0.5);
   const players = order.map((s) => ({
     id: s.id, name: s.name, faction: s.faction === 'random' ? facs[(Math.random() * 3) | 0] : s.faction,
-    team: teamMap.get(s.team), color: s.color, bot: s.bot || null, account: s.client?.account || null, look: s.look || null,
+    team: teamMap.get(s.team), color: s.color, bot: s.bot || null, account: s.client?.account || null, look: r.kind === 'race' ? trustedLook(s, order) : s.look || null,
   }));
   const options = r.kind === 'rts' ? { ...r.opts, diplomacy: r.teamsMode === 'ffa' && r.opts.diplomacy } : { ...r.opts };
   r.game = createGame(r.kind, { players, mode: r.mode, seed: (Math.random() * 2 ** 31) | 0, options });
@@ -332,6 +347,7 @@ function finish(r) {
   const sum = r.game.summary();
   const G = GAMES[r.kind];
   try { recordGame(sum, (r.kind === 'rts' ? '' : G.name + ' · ') + (G.modes[r.mode]?.name || r.mode)); } catch (e) { console.error('Error guardando estadísticas', e); }
+  if (r.kind === 'race') for (const p of sum.players) if (p.account) { const n = raceReward(p.stats, sum.players.length); p.stats.reward = n; creditDoblones(p.account, n); }
   r.state = 'ended';
   for (const s of r.slots) if (s.client) { send(s.client, { t: 'end', summary: sum }); if (s.client.account) send(s.client, { t: 'account', account: accountView(s.client.account) }); }
   broadcastRoom(r);
