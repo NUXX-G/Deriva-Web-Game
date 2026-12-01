@@ -1733,7 +1733,7 @@ export class Game {
       if (!r) { o.phase = 'go'; return; }
       u.state = ST.GATHER;
       u.facing = Math.atan2(r.z - u.z, r.x - u.x);
-      o.timer -= DT * this.mode.gatherMult;
+      o.timer -= DT * this.mode.gatherMult * (u.def.gatherRate || 1);
       if (o.timer <= 0) {
         const gp = this.P.get(u.owner);
         const cap = R.carry + (gp && gp.done.has('gather1') ? 1 : 0) + (gp && gp.done.has('gather2') ? 1 : 0);

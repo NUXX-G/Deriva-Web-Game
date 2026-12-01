@@ -282,7 +282,9 @@ export class Bot {
     if (this.d === DIFF.dificil && W >= 12 && this.count('tower') < 1) want.push('tower');
     if (p.era >= 2) {
       if (fac !== 'alados' && this.count('workshop') < (this.strat === 'tech' ? 2 : 1)) want.push('workshop');
-      if (this.count('airfield') < (fac === 'alados' ? 2 : 1) && (g.time > 600 || this.strat === 'tech')) want.push('airfield');
+      // si el enemigo vuela mucho, el aeródromo (antiaéreo) no puede esperar
+      const airThreat = this.enemyComp().aerea > 0.9;
+      if (this.count('airfield') < (fac === 'alados' ? 2 : 1) && (g.time > 600 || this.strat === 'tech' || airThreat)) want.push('airfield');
     }
     if (W >= S.depotAt && this.count('depot') < (this.strat === 'eco' ? 2 : 1) && g.time > 240) want.push('depot');
     // expansión: segundo Núcleo
@@ -290,7 +292,10 @@ export class Bot {
     // si sobran recursos, más edificios de producción
     const prod = this.count('barracks') + this.count('workshop') + this.count('airfield');
     const rich = this.d.smart ? (p.res.e > 380 && p.res.m > 260) : (p.res.e > 500 && p.res.m > 350);
-    if (rich && prod < (this.d.key === 'experto' ? 9 : 6) && !mine.sites.length) {
+    // con mucho banco acumulado, más producción (y hasta dos obras a la vez): no dejar recursos parados
+    const bank = p.res.e + p.res.m;
+    const prodCap = (this.d.key === 'experto' ? 9 : 6) + (bank > 2200 ? 4 : bank > 1200 ? 2 : 0);
+    if (rich && prod < prodCap && mine.sites.length < (bank > 1200 ? 2 : 1)) {
       const opts = ['barracks'];
       if (p.era >= 2 || fac === 'alados') opts.push('airfield');
       if (p.era >= 2 && fac !== 'alados') opts.push('workshop', 'workshop');
