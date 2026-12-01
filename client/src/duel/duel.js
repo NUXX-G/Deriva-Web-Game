@@ -21,7 +21,7 @@ import './duel.css';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const INTERP = 0.1;
 const SEND_HZ = 30;
-const TWO_HANDED = new Set([2, 3, 4, 5, 6]);
+const TWO_HANDED = new Set([2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20]);
 const HOW = { shot: '', head: 'a la cabeza', push: 'al abismo', fall: 'cayó al abismo', storm: 'la tormenta' };
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 const now = () => performance.now() / 1000;
@@ -403,7 +403,14 @@ export class DuelClient {
     this.seq = (this.seq + 1) & 0xffff;
     const o = this.eye(), d = lookDir(this.yaw, this.pitch);
     this.net.send({ t: 'cmd', c: { k: 'fire', w: W.id, o: o.map((v) => +v.toFixed(3)), d: d.map((v) => +v.toFixed(4)), vt: +this.renderTime().toFixed(3), seq: this.seq } });
-    sfx('w' + W.id, 0.02);
+    sfx(W.snd || 'w' + W.id, 0.02);
+    // cuerpo a cuerpo con estocada: un impulso hacia donde miras (movilidad, como la katana de STRAFTAT)
+    if (W.kind === 'melee') {
+      this.ammo = W.ammo;
+      if (W.lunge) { this.m.vx += d[0] * W.lunge; this.m.vz += d[2] * W.lunge; this.m.vy = Math.max(this.m.vy, d[1] * W.lunge * 0.6 + 1.5); this.m.ground = false; this.fovPunch += 6; }
+      this.recoilT = 0.2; this.camKick -= 0.02;
+      return;
+    }
     // efectos locales: retroceso, fogonazo y trazadoras al punto de impacto previsto
     // el retroceso va sobre todo al arma (viewmodel); la cámara solo da un toque que vuelve solo
     this.camKick += Math.min(0.025, (W.recoil || 0.05) * 0.18);
@@ -519,9 +526,12 @@ export class DuelClient {
   makeProj(q) {
     const w = q[1], thrown = !!q[8];
     let mesh;
-    if (thrown || w === 7) { mesh = new THREE.Mesh(weaponGeometry(w), this.vmMat); mesh.scale.setScalar(thrown ? 1.5 : 1.3); }
-    else if (w === 6) mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), new THREE.MeshBasicMaterial({ color: '#d9a8ff', toneMapped: false }));
-    else mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c8ff9a', toneMapped: false }));
+    const pv = WEAPONS[w]?.pv, col = WEAPONS[w]?.color || '#c8ff9a';
+    if (thrown || pv === 'spear') { mesh = new THREE.Mesh(weaponGeometry(w), this.vmMat); mesh.scale.setScalar(thrown ? 1.5 : 1.3); }
+    else if (pv === 'orb') mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), new THREE.MeshBasicMaterial({ color: '#d9a8ff', toneMapped: false }));
+    else if (pv === 'rocket') mesh = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
+    else if (pv === 'grenade') mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 1), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
+    else mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
     mesh.position.set(q[2], q[3], q[4]);
     this.root.add(mesh);
     return { mesh, w, thrown, x: q[2], y: q[3], z: q[4], vx: q[5], vy: q[6], vz: q[7], t: 0, spin: Math.random() * 6 };
@@ -537,7 +547,7 @@ export class DuelClient {
         const p = this.bySlot.get(e.s); const W = WEAPONS[e.w];
         const o = _v.set(e.o[0], e.o[1] - 0.15, e.o[2]);
         const dist = this.stage.camera.position.distanceTo(o);
-        sfxAt('w' + e.w, Math.min(1, 9 / (dist + 4)));
+        sfxAt(WEAPONS[e.w]?.snd || 'w' + e.w, Math.min(1, 9 / (dist + 4)));
         if (p) p.flashT = 0.06;
         if (e.e.length) {
           this.fx.flashes.add(o, W.color, 20, 0.06, 8);
@@ -731,13 +741,16 @@ export class DuelClient {
     for (const pr of this.projs.values()) {
       pr.t += dt;
       const t = Math.min(pr.t, 0.2);
-      const g = pr.w === 6 && !pr.thrown ? 0 : pr.thrown ? 14 : WEAPONS[pr.w].grav || 0;
+      const g = pr.thrown ? 14 : WEAPONS[pr.w].grav || 0;
       const x = pr.x + pr.vx * t, y = pr.y + pr.vy * t - 0.5 * g * t * t, z = pr.z + pr.vz * t;
       pr.mesh.position.set(x, y, z);
       if (pr.thrown) { pr.spin += dt * 18; pr.mesh.rotation.set(pr.spin, Math.atan2(-pr.vx, -pr.vz), 0); }
-      else { pr.mesh.lookAt(x + pr.vx, y + pr.vy - g * t, z + pr.vz); if (pr.w !== 7) pr.mesh.rotateY(Math.PI); }
-      if (pr.w === 6 && Math.random() < 0.7) this.fx.sparks.emit(x, y, z, 1, '#c07bff', 0.6, 0.5, 0.18, -0.5);
-      if (pr.w === 5 && Math.random() < 0.4) this.fx.sparks.emit(x, y, z, 1, '#c8ff9a', 0.3, 0.3, 0.06, 0);
+      else { pr.mesh.lookAt(x + pr.vx, y + pr.vy - g * t, z + pr.vz); if (WEAPONS[pr.w]?.pv !== 'spear') pr.mesh.rotateY(Math.PI); }
+      const pv = pr.thrown ? null : WEAPONS[pr.w]?.pv;
+      if (pv === 'orb' && Math.random() < 0.7) this.fx.sparks.emit(x, y, z, 1, '#c07bff', 0.6, 0.5, 0.18, -0.5);
+      else if (pv === 'bolt' && Math.random() < 0.4) this.fx.sparks.emit(x, y, z, 1, '#c8ff9a', 0.3, 0.3, 0.06, 0);
+      else if (pv === 'rocket') this.fx.sparks.emit(x, y, z, 2, Math.random() < 0.5 ? '#ffb347' : '#8a8078', 0.8, 0.6, 0.22, -0.2);
+      else if (pv === 'grenade' && Math.random() < 0.5) this.fx.sparks.emit(x, y, z, 1, WEAPONS[pr.w].color, 0.3, 0.3, 0.08, 0);
     }
   }
 
@@ -825,7 +838,7 @@ export class DuelClient {
     const $ = this.$;
     if (this.hp !== this._hp) { this._hp = this.hp; $('d-hpn').textContent = Math.max(0, Math.round(this.hp)); $('d-hpb').style.width = Math.max(0, this.hp) + '%'; this.hud.classList.toggle('low', this.hp <= 30); }
     const W = WEAPONS[this.w];
-    const ammoTxt = this.w ? String(this.ammo) : '';
+    const ammoTxt = this.w && WEAPONS[this.w]?.kind !== 'melee' ? String(this.ammo) : '';
     if (this._w !== this.w || this._ammo !== this.ammo) {
       this._w = this.w; this._ammo = this.ammo;
       $('d-wname').textContent = this.w ? W.name : 'Manos vacías · Patada';

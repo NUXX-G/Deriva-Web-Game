@@ -6,6 +6,7 @@
 // =====================================================================
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { WEAPONS } from '../../../shared/duel/weapons.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 
@@ -98,8 +99,81 @@ export function weaponGeometry(id) {
       for (const s of [-1, 1]) P.push(part(B(0.18, 0.008, 0.1), '#e3bb5a', s * 0.1, 0, -0.82, 0, s * 0.3, 0));
       P.push(part(B(0.04, 0.04, 0.12), WOOD, 0, 0, 0.02));
       break;
-    default: // patada / nada
-      P.push(part(B(0.01, 0.01, 0.01), DARK));
+    default: {
+      // segunda hornada: modelo por arquetipo, teñido con el color del arma
+      const W = WEAPONS[id], col = W?.color || BRASS;
+      switch (W?.model) {
+        case 'pistol':
+          P.push(part(B(0.06, 0.15, 0.09), WOOD, 0, -0.06, 0.03, 0.22));
+          P.push(part(B(0.07, 0.07, 0.26), IRON, 0, 0.04, -0.1));
+          P.push(part(B(0.02, 0.02, 0.24), col, 0.036, 0.05, -0.1));
+          P.push(part(B(0.015, 0.025, 0.02), BRASS, 0, 0.085, -0.21));
+          break;
+        case 'dual':
+          for (const sx of [-0.13, 0.13]) {
+            P.push(part(B(0.05, 0.13, 0.08), WOOD, sx, -0.06, 0.03, 0.22));
+            P.push(part(B(0.06, 0.06, 0.22), IRON, sx, 0.03, -0.08));
+            P.push(part(C(0.018, 0.02, 0.16, 6), col, sx, 0.04, -0.26, Math.PI / 2));
+          }
+          break;
+        case 'sawed':
+          P.push(part(B(0.07, 0.12, 0.14), WOOD, 0, -0.06, 0.05, 0.3));
+          P.push(part(B(0.09, 0.09, 0.18), IRON, 0, 0.02, -0.06));
+          for (const sx of [-0.024, 0.024]) P.push(part(C(0.034, 0.04, 0.26, 8), DARK, sx, 0.04, -0.26, Math.PI / 2));
+          P.push(part(C(0.07, 0.07, 0.03, 10), col, 0, 0.04, -0.4, Math.PI / 2, 0, 0, 1.4, 1, 1, 0.3));
+          break;
+        case 'gatling':
+          P.push(part(B(0.12, 0.14, 0.3), IRON, 0, -0.02, 0.0));
+          for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; P.push(part(C(0.018, 0.018, 0.6, 6), DARK, Math.cos(a) * 0.05, 0.03 + Math.sin(a) * 0.05, -0.42, Math.PI / 2)); }
+          for (const z of [-0.2, -0.62]) P.push(part(C(0.085, 0.085, 0.03, 10), BRASS, 0, 0.03, z, Math.PI / 2));
+          P.push(part(C(0.07, 0.07, 0.18, 10), col, 0, 0.13, 0.06, Math.PI / 2, 0, 0, 1, 1, 1, 0.4));
+          P.push(part(B(0.04, 0.12, 0.05), WOOD, 0, -0.12, 0.1));
+          break;
+        case 'rifle':
+          P.push(part(B(0.06, 0.13, 0.34), WOOD, 0, -0.04, 0.2, 0.08));
+          P.push(part(B(0.07, 0.09, 0.38), IRON, 0, 0.03, -0.1));
+          P.push(part(C(0.02, 0.022, 0.62, 8), DARK, 0, 0.05, -0.56, Math.PI / 2));
+          P.push(part(C(0.028, 0.028, 0.22, 8), col, 0, 0.12, -0.06, Math.PI / 2, 0, 0, 1, 1, 1, 0.5));
+          break;
+        case 'smg':
+          P.push(part(B(0.06, 0.12, 0.07), WOOD, 0, -0.08, 0.02, 0.2));
+          P.push(part(B(0.08, 0.1, 0.3), '#5a3e28', 0, 0.03, -0.08));
+          P.push(part(B(0.04, 0.14, 0.05), IRON, 0, -0.08, -0.12));
+          P.push(part(C(0.02, 0.024, 0.2, 6), DARK, 0, 0.04, -0.32, Math.PI / 2));
+          for (let k = 0; k < 3; k++) P.push(part(new THREE.ConeGeometry(0.018, 0.06, 4), col, 0.045, 0.06, -0.02 - k * 0.08, 0, 0, -Math.PI / 2, 1, 1, 1, 0.4));
+          break;
+        case 'launcher':
+          P.push(part(C(0.075, 0.075, 0.8, 10), IRON, 0, 0.05, -0.18, Math.PI / 2));
+          P.push(part(C(0.09, 0.085, 0.08, 10), BRASS, 0, 0.05, -0.6, Math.PI / 2));
+          P.push(part(C(0.09, 0.09, 0.06, 10), BRASS, 0, 0.05, 0.2, Math.PI / 2));
+          P.push(part(B(0.05, 0.14, 0.06), WOOD, 0, -0.08, -0.05));
+          P.push(part(new THREE.ConeGeometry(0.05, 0.12, 6), col, 0, 0.05, -0.68, -Math.PI / 2, 0, 0, 1, 1, 1, 0.6));
+          break;
+        case 'grenade':
+          P.push(part(C(0.06, 0.06, 0.4, 8), '#d9d3c4', 0, 0.04, -0.12, Math.PI / 2));
+          P.push(part(new THREE.SphereGeometry(0.09, 8, 6), col, 0, 0.04, -0.34, 0, 0, 0, 1, 1, 1, 0.5));
+          P.push(part(B(0.05, 0.14, 0.06), BONE, 0, -0.08, 0.02, 0.2));
+          P.push(part(B(0.26, 0.01, 0.05), '#e3bb5a', 0, 0.09, -0.04));
+          break;
+        case 'harpoon':
+          P.push(part(B(0.06, 0.12, 0.26), WOOD, 0, -0.04, 0.1, 0.1));
+          P.push(part(C(0.03, 0.03, 0.46, 6), '#5a3e28', 0, 0.03, -0.18, Math.PI / 2));
+          P.push(part(C(0.012, 0.012, 0.5, 5), BONE, 0, 0.07, -0.3, Math.PI / 2));
+          P.push(part(new THREE.ConeGeometry(0.035, 0.12, 4), col, 0, 0.07, -0.6, -Math.PI / 2, 0, 0, 1, 1, 1, 0.5));
+          break;
+        case 'sword':
+          P.push(part(B(0.04, 0.04, 0.16), WOOD, 0, 0, 0.06));
+          P.push(part(B(0.2, 0.03, 0.04), BRASS, 0, 0, -0.03));
+          P.push(part(B(0.012, 0.06, 0.78), col, 0, 0.0, -0.44, 0, 0, 0, 1, 1, 1, 0.25));
+          break;
+        case 'hammer':
+          P.push(part(C(0.022, 0.026, 0.7, 6), WOOD, 0, 0, -0.2, Math.PI / 2));
+          P.push(part(B(0.14, 0.14, 0.28), IRON, 0, 0, -0.58, 0, Math.PI / 2, 0));
+          P.push(part(B(0.15, 0.04, 0.29), col, 0, 0.0, -0.58, 0, Math.PI / 2, 0, 1, 1, 1, 0.3));
+          break;
+        default: P.push(part(B(0.01, 0.01, 0.01), DARK)); // patada / nada
+      }
+    }
   }
   const g = merge(P);
   cache.set(id, g);

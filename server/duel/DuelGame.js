@@ -27,11 +27,10 @@ const CAOS_TIME = 180, RESPAWN_T = 2.4, PICK_RESPAWN = 14;
 const ROUNDS = { corto: 3, normal: 5, largo: 7 };
 
 // pesos de aparición de armas (las potentes, más raras)
-const WEIGHTS = { 1: 5, 2: 4, 3: 4, 4: 2, 5: 3, 6: 2, 7: 2 };
 function pickWeapon(R) {
-  const tot = PICKABLE.reduce((s, w) => s + WEIGHTS[w], 0);
+  const tot = PICKABLE.reduce((s, w) => s + (WEAPONS[w].weight || 2), 0);
   let r = R() * tot;
-  for (const w of PICKABLE) { r -= WEIGHTS[w]; if (r <= 0) return w; }
+  for (const w of PICKABLE) { r -= WEAPONS[w].weight || 2; if (r <= 0) return w; }
   return 1;
 }
 function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -179,8 +178,15 @@ export class DuelGame {
     const h = (c.f | 0) & 1 ? MV.H_CROUCH : MV.H;
     // altura extra declarada por el cliente (salto de pared / encaramarse): solo cuenta si de
     // verdad hay una pared o un borde al alcance; con tope por mensaje
-    const rc = Math.min(4, Math.max(0, num(c.rc, 0)));
-    if (rc > 0 && this.map.boxes.some((b) => m.x > b[0] - 1.1 && m.x < b[3] + 1.1 && m.z > b[2] - 1.1 && m.z < b[5] + 1.1 && b[4] > m.y - 0.3 && b[1] < m.y + 2.4 && !(m.x > b[0] && m.x < b[3] && m.z > b[2] && m.z < b[5]))) p.riseBonus = (p.riseBonus || 0) + rc;
+    // Tope TOTAL entre apoyos verificados por el servidor (2 saltos de pared + 1 encaramada) y
+    // solo pegado a una pared de verdad (a ~30 cm del cuerpo), no por mensaje.
+    const rc = Math.max(0, num(c.rc, 0));
+    if (rc > 0) {
+      const RC_MAX = MV.WALLJUMPS * ((MV.WALLJUMP * MV.WALLJUMP) / (2 * MV.G) + 0.3) + MV.MANTLE + 0.6;
+      const reach = MV.HALF + 0.3;
+      const wall = this.map.boxes.some((b) => m.x + reach > b[0] && m.x - reach < b[3] && m.z + reach > b[2] && m.z - reach < b[5] && b[4] > m.y - 0.3 && b[1] < m.y + 2.4);
+      if (wall) { const add = Math.min(rc, RC_MAX - (p.airCredit || 0)); if (add > 0) { p.airCredit = (p.airCredit || 0) + add; p.riseBonus = (p.riseBonus || 0) + add; } }
+    }
     let ok = freeAt(this.map, x, y + 0.03, z, h - 0.06); // no se puede estar dentro de una caja
     if (ok) {
       // altura ganada desde el último apoyo: salto, plataformas, propulsor y empujones tienen su margen
@@ -188,7 +194,7 @@ export class DuelGame {
       const onGround = supportAt(this.map, x, y, z); // toda la planta del pie, no solo el centro
       const rise = onGround ? 0 : (p.rise || 0) + Math.max(0, dy);
       if (rise > 1.9 + (p.riseBonus || 0)) ok = false;
-      else { p.rise = rise; if (onGround) p.riseBonus = 0; }
+      else { p.rise = rise; if (onGround) { p.riseBonus = 0; p.airCredit = 0; } }
     }
     if (ok) { m.x = x; m.y = y; m.z = z; }
     if (!ok || over) this.fix(p);
@@ -283,7 +289,7 @@ export class DuelGame {
       if ((cx * d[0] + cy * d[1] + cz * d[2]) / (dist || 1) < 0.55) continue;
       if (rayMap(this.map, o[0], o[1], o[2], cx / dist, cy / dist, cz / dist, dist) < dist - 0.3) continue;
       const kd = [d[0], Math.max(0.35, d[1] + 0.35), d[2]];
-      this.damage(q, W.dmg, p, 0, false, kd, W.knock);
+      this.damage(q, W.dmg, p, W.id, false, kd, W.knock);
     }
   }
 

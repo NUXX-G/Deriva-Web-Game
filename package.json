@@ -12,7 +12,7 @@
     "sim:duel": "node server/duel/simduel.js",
     "sim:coop": "node server/coop/simcoop.js",
     "test:rooms": "node server/roomtest.js",
-    "test": "node server/simtest.js 4 3 rapida && node server/race/simrace.js && node server/duel/simduel.js && node server/duel/stairtest.js && node server/duel/stalltest.js && node server/coop/simcoop.js && node server/roomtest.js",
+    "test": "node server/simtest.js 4 3 rapida && node server/race/simrace.js && node server/duel/simduel.js && node server/duel/stairtest.js && node server/duel/stalltest.js && node server/duel/flytest.js && node server/coop/simcoop.js && node server/roomtest.js",
     "deploy": "npm install --include=dev && npm run build"
   },
   "dependencies": {

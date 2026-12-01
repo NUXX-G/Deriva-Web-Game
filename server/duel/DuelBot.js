@@ -18,7 +18,7 @@ const SKILL = {
   dificil: { react: 0.28, turn: 8.5, err: 0.028, track: 0.85, bhop: 0.6, strafe: 0.9, dash: 0.55 },
   experto: { react: 0.18, turn: 12, err: 0.016, track: 0.95, bhop: 0.85, strafe: 1, dash: 0.8 },
 };
-const PREF = { 0: 1.2, 1: 14, 2: 5, 3: 11, 4: 26, 5: 16, 6: 12, 7: 14 };
+const PREF = { 0: 1.2, 1: 14, 2: 5, 3: 11, 4: 26, 5: 16, 6: 12, 7: 14, 8: 13, 9: 9, 10: 4, 11: 12, 12: 20, 13: 8, 14: 16, 15: 13, 16: 18, 17: 1.8, 18: 1.6, 19: 30, 20: 10 };
 
 let navCache = { seed: null, nav: null };
 
