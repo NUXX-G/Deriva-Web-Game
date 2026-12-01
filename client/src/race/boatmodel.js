@@ -105,7 +105,6 @@ export function boatGeometry(look) {
   const sternX = hullN === 1 ? -2.6 : -2.35;
   parts.push(paint(tr(new THREE.CylinderGeometry(0.32, 0.42, 0.7, 10), { x: sternX, y: deckY * 0.55, rz: Math.PI / 2 }), dark));
   parts.push(paint(tr(new THREE.TorusGeometry(0.36, 0.07, 6, 14), { x: sternX - 0.36, y: deckY * 0.55, ry: Math.PI / 2 }), glowC, 1));
-  parts.push(paint(tr(new THREE.BoxGeometry(3.4, 0.08, 0.1), { y: 0.06, x: 0.1 }), glowC, 1));
   // mástil, botavara y vela
   const mastH = hullN === 1 ? 4.6 : 4.0;
   parts.push(paint(tr(new THREE.CylinderGeometry(0.07, 0.09, mastH, 6), { x: 0.4, y: deckY + mastH / 2 }), wood));
@@ -113,9 +112,41 @@ export function boatGeometry(look) {
   // latina y ala van a lo largo del barco (plano XY); la cuadra, atravesada (plano ZY)
   const sk = look.sail | 0;
   const sail = paint(tr(sailGeo(sk, mastH - 0.4), { x: 0.4, y: deckY - 0.1, ry: sk === 1 ? Math.PI / 2 : 0 }), c2);
+  {
+    // paños de la vela: franjas alternas un poco más oscuras (se lee como lona cosida)
+    const p = sail.attributes.position, c = sail.attributes.color;
+    for (let i = 0; i < p.count; i += 3) {
+      const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, k = Math.floor((y - deckY) / 0.55) % 2 ? 0.86 : 1;
+      for (let j = 0; j < 3; j++) c.setXYZ(i + j, c.getX(i + j) * k, c.getY(i + j) * k, c.getZ(i + j) * k);
+    }
+  }
   parts.push(sail);
   parts.push(paint(tr(new THREE.ConeGeometry(0.16, 0.5, 4), { x: 0.4, y: deckY + mastH + 0.2 }), brass));
   parts.push(paint(tr(new THREE.BoxGeometry(0.5, 0.3, 0.03), { x: 0.15, y: deckY + mastH - 0.1 }), glowC, 0.8));
+  // jarcia: obenques desde el tope del palo a proa y a las bandas (silueta de velero de verdad)
+  const top = new THREE.Vector3(0.4, deckY + mastH - 0.15, 0);
+  const stay = (to, r = 0.02) => { const d = new THREE.Vector3().subVectors(to, top), len = d.length(); const g = new THREE.CylinderGeometry(r, r, len, 3); g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(top.x, top.y, top.z); return paint(g, '#2b2a2e'); };
+  const halfW = hullN === 1 ? 1.0 : hullN === 2 ? 1.25 : 0.7;
+  parts.push(stay(new THREE.Vector3(hullN === 1 ? 2.4 : 2.2, deckY, 0)), stay(new THREE.Vector3(-0.3, deckY, halfW)), stay(new THREE.Vector3(-0.3, deckY, -halfW)));
+  // gallardete en el tope
+  const pen = new THREE.Shape(); pen.moveTo(0, 0); pen.lineTo(-0.9, 0.09); pen.lineTo(0, 0.24);
+  parts.push(paint(tr(new THREE.ShapeGeometry(pen), { x: 0.36, y: deckY + mastH + 0.05 }), c2));
+  // filete de latón a lo largo de la borda
+  if (hullN !== 1) for (const z of hullN === 2 ? [-0.95 - 0.38, -0.95 + 0.38, 0.95 - 0.38, 0.95 + 0.38] : [-0.76, 0.76]) parts.push(paint(tr(new THREE.BoxGeometry(hullN === 2 ? 4.0 : 4.1, 0.05, 0.04), { y: deckY - 0.1, z, x: 0.05 }), brass, 0.15));
+  // portillas del galeón
+  if (hullN === 1) for (const z of [-1.0, 1.0]) for (let k = 0; k < 4; k++) parts.push(paint(tr(new THREE.TorusGeometry(0.13, 0.035, 4, 10), { x: -1.0 + k * 0.85, y: 0.55, z: z * 1.01 }), brass, 0.2), paint(tr(new THREE.CircleGeometry(0.1, 8), { x: -1.0 + k * 0.85, y: 0.55, z: z * 1.02, ry: z > 0 ? 0 : Math.PI }), glowC, 0.7));
+  // aletas de éter bajo la quilla (sustituyen a la barra plana)
+  for (const z of hullN === 2 ? [-0.95, 0.95] : [-0.18, 0.18]) {
+    const fin = new THREE.Shape(); fin.moveTo(0.9, 0); fin.lineTo(-0.9, 0); fin.quadraticCurveTo(-1.1, -0.35, -0.6, -0.42); fin.lineTo(0.9, 0);
+    parts.push(paint(tr(new THREE.ShapeGeometry(fin), { x: 0.2, y: 0.08, z, rz: 0 }), glowC, 0.9));
+  }
+  // timonel: un tripulante a popa con sombrero del color de la vela
+  const helmX = hullN === 1 ? -1.75 : -1.5, helmY = hullN === 1 ? 1.7 : deckY;
+  parts.push(paint(tr(new THREE.CapsuleGeometry(0.17, 0.32, 2, 6), { x: helmX, y: helmY + 0.36 }), '#3d3a4a'));
+  parts.push(paint(tr(new THREE.SphereGeometry(0.15, 8, 6), { x: helmX + 0.02, y: helmY + 0.78 }), '#e9c9a6'));
+  parts.push(paint(tr(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 10), { x: helmX + 0.02, y: helmY + 0.9 }), c2));
+  parts.push(paint(tr(new THREE.CylinderGeometry(0.12, 0.14, 0.16, 8), { x: helmX + 0.02, y: helmY + 0.99 }), c2));
+  parts.push(paint(tr(new THREE.TorusGeometry(0.22, 0.03, 4, 10), { x: helmX + 0.38, y: helmY + 0.55, ry: Math.PI / 2 }), wood));
   // mascarón de proa
   parts.push(paint(tr(new THREE.ConeGeometry(0.12, 0.6, 5), { x: (hullN === 1 ? 2.55 : 2.35), y: deckY * 0.75, rz: -Math.PI / 2 }), brass));
   const g = mergeGeometries(parts, false);
