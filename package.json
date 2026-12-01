@@ -1,13 +1,18 @@
 {
   "name": "deriva",
-  "version": "1.0.0",
-  "description": "DERIVA - RTS multijugador de navegador (2-20 jugadores) sobre islas flotantes. Three.js + Node.js",
+  "version": "2.0.0",
+  "description": "DERIVA - cuatro juegos multijugador de navegador (2-20 jugadores) en un mundo de islas flotantes: estrategia, carreras, shooter de arena y roguelike cooperativo. Three.js + Node.js",
   "type": "module",
   "scripts": {
     "dev": "node server/index.js --dev",
     "build": "vite build",
     "start": "node server/index.js",
     "sim": "node server/simtest.js",
+    "sim:race": "node server/race/simrace.js",
+    "sim:duel": "node server/duel/simduel.js",
+    "sim:coop": "node server/coop/simcoop.js",
+    "test:rooms": "node server/roomtest.js",
+    "test": "node server/simtest.js 4 3 rapida && node server/race/simrace.js && node server/duel/simduel.js && node server/coop/simcoop.js && node server/roomtest.js",
     "deploy": "npm install --include=dev && npm run build"
   },
   "dependencies": {
