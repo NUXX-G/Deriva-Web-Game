@@ -557,6 +557,7 @@ export class DuelClient {
         const v = this.bySlot.get(e.v), by = this.bySlot.get(e.by);
         if (v) { v.alive = false; v.fig.visible = false; v.tag.style.display = 'none'; this.fx.death(e.at[0], e.at[1], e.at[2], v.color); }
         const W = e.w >= 0 ? WEAPONS[e.w] : null;
+        if (e.how === 'left') { this.renderScore(); break; }
         const how = e.how === 'push' ? `<em>al abismo</em>` : e.how === 'fall' ? `<em>cayó al abismo</em>` : e.how === 'storm' ? `<em>tormenta</em>` : `<em>${esc(W?.name || '')}${e.how === 'head' ? ' · cabeza' : ''}</em>`;
         if (by) this.feed(`${this.name(by)} ${how} ${this.name(v)}`);
         else this.feed(`${this.name(v)} ${how}`);
@@ -598,6 +599,7 @@ export class DuelClient {
         this.renderScore();
         break;
       }
+      case 'left': { const p = this.bySlot.get(e.s); if (p) { p.alive = false; p.fig.visible = false; this.feed(`${this.name(p)} <em>ha abandonado</em>`); } break; }
       case 'storm': this.storm = true; this.hud.classList.add('storm'); this.banner('Tormenta de éter', 'El cielo quema: acabad ya', 2200, 'storm'); sfx('storm'); break;
       case 'resp': {
         const p = this.bySlot.get(e.s);

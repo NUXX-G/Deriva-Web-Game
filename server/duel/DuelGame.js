@@ -14,7 +14,7 @@
 // =====================================================================
 import { GAMES } from '../../shared/games.js';
 import { generateMap } from '../../shared/duel/map.js';
-import { MV, newMover, stepMover, rayMap, rayBox, hitboxes, lookDir, eyeOf } from '../../shared/duel/move.js';
+import { MV, newMover, stepMover, rayMap, rayBox, hitboxes, lookDir, eyeOf, freeAt } from '../../shared/duel/move.js';
 import { WEAPONS, THROWN, PICKABLE, damageAt, spreadDir } from '../../shared/duel/weapons.js';
 import { DuelBot } from './DuelBot.js';
 
@@ -94,6 +94,7 @@ export class DuelGame {
     else order.sort(() => this.R() - 0.5);
     const spawns = {};
     order.forEach((p, i) => {
+      if (p.gone) { p.alive = false; return; }
       const s = sp[i % sp.length];
       const yaw = Math.atan2(s[0], s[2]); // mirando al centro
       this.spawn(p, s[0], s[1] + 0.02, s[2], yaw);
@@ -108,6 +109,13 @@ export class DuelGame {
     p.hp = 100; p.alive = true; p.w = 0; p.ammo = 0; p.lastFire = -9; p.lastHitBy = null; p.hist = [];
     p.fireBudget = 1; p.lastFireT = this.time;
     p.budget = 0; p.lastUpdate = null; p.kbBonus = 0; p.fixT = this.time;
+  }
+
+  // un jugador abandona: cae y no vuelve a aparecer
+  eliminate(p, why) {
+    p.gone = true; p.eliminated = true;
+    if (p.alive) this.die(p, null, -1, 'left');
+    this.notifyAll({ k: 'left', s: p.slot, why });
   }
 
   scoreView() {
@@ -165,12 +173,31 @@ export class DuelGame {
       m.x += dx * k; m.y += dy * k; m.z += dz * k;
       p.budget = 0;
       if (now - (p.fixT || 0) > 0.25) { p.fixT = now; this.notify(p.id, { k: 'fix', x: round2(m.x), y: round2(m.y), z: round2(m.z) }); }
-    } else { m.x = x; m.y = y; m.z = z; p.budget -= d; }
+    } else {
+      const fl0 = c.f | 0, h = fl0 & 1 ? MV.H_CROUCH : MV.H;
+      // no se puede estar dentro de una caja
+      if (!freeAt(this.map, x, y + 0.03, z, h - 0.06)) { this.fix(p); p.budget -= d; }
+      else {
+        // altura ganada desde el último apoyo: salto, plataformas, propulsor y empujones tienen su margen
+        const onGround = rayMap(this.map, x, y + 0.1, z, 0, -1, 0, 0.35) < 0.35;
+        if (onGround) { p.rise = 0; p.riseBonus = 0; }
+        else if (dy > 0) p.rise = (p.rise || 0) + dy;
+        for (const pad of this.map.pads) if (Math.abs(m.x - pad.x) < pad.r + 0.6 && Math.abs(m.z - pad.z) < pad.r + 0.6 && Math.abs(m.y - pad.y) < 1) p.riseBonus = Math.max(p.riseBonus || 0, (pad.v[1] * pad.v[1]) / (2 * MV.G) + 1);
+        if ((p.rise || 0) > 1.9 + (p.riseBonus || 0)) { this.fix(p); }
+        else { m.x = x; m.y = y; m.z = z; }
+        p.budget -= d;
+      }
+    }
     m.vx = clampV(num(c.vx, 0)); m.vy = clampV(num(c.vy, 0)); m.vz = clampV(num(c.vz, 0));
     m.yaw = num(c.yaw, m.yaw); m.pitch = clampP(num(c.pitch, m.pitch));
     const fl = c.f | 0;
     m.crouch = !!(fl & 1); m.slide = fl & 2 ? 0.1 : 0; m.ground = !!(fl & 4);
     p.crouch = m.crouch;
+  }
+
+  fix(p) {
+    const m = p.m;
+    if (this.time - (p.fixT || 0) > 0.2) { p.fixT = this.time; this.notify(p.id, { k: 'fix', x: round2(m.x), y: round2(m.y), z: round2(m.z) }); }
   }
 
   // posición de los demás en el instante vt (compensación de lag)
@@ -201,7 +228,8 @@ export class DuelGame {
     const m = p.m;
     const eye = [m.x, m.y + eyeOf(m), m.z];
     let o = Array.isArray(c.o) && c.o.length === 3 && c.o.every(Number.isFinite) ? c.o : eye;
-    if (Math.hypot(o[0] - eye[0], o[1] - eye[1], o[2] - eye[2]) > 1.6) o = eye;
+    const od = Math.hypot(o[0] - eye[0], o[1] - eye[1], o[2] - eye[2]);
+    if (od > 1.0 || (od > 0.05 && rayMap(this.map, eye[0], eye[1], eye[2], (o[0] - eye[0]) / od, (o[1] - eye[1]) / od, (o[2] - eye[2]) / od, od) < od)) o = eye;
     let d = Array.isArray(c.d) && c.d.length === 3 && c.d.every(Number.isFinite) ? c.d : lookDir(m.yaw, m.pitch);
     const dl = Math.hypot(...d) || 1; d = d.map((v) => v / dl);
     const vt = typeof c.vt === 'number' ? Math.max(now - MAX_REWIND, Math.min(now, c.vt)) : now;
@@ -304,7 +332,7 @@ export class DuelGame {
       const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
       const kv = [dir[0] / l * knock, Math.max(dir[1] / l * knock, knock * 0.25), dir[2] / l * knock];
       if (q.bot) { q.m.vx += kv[0]; q.m.vy += kv[1]; q.m.vz += kv[2]; q.m.ground = false; }
-      else { this.notify(q.id, { k: 'kb', v: kv.map(round2) }); q.kbBonus += knock * 1.4 + 4; }
+      else { this.notify(q.id, { k: 'kb', v: kv.map(round2) }); q.kbBonus += knock * 1.4 + 4; q.riseBonus = (q.riseBonus || 0) + (kv[1] * kv[1]) / (2 * MV.G) + 1.5; }
     }
     if (dmg <= 0) return;
     dmg = Math.round(dmg);
@@ -411,7 +439,7 @@ export class DuelGame {
 
     for (const p of this.players) {
       if (!p.alive) {
-        if (this.caos && this.phase === 'fight' && (p.respawnT -= dt) <= 0) this.respawnCaos(p);
+        if (this.caos && !p.gone && this.phase === 'fight' && (p.respawnT -= dt) <= 0) this.respawnCaos(p);
         continue;
       }
       const m = p.m;

@@ -218,16 +218,18 @@ export function leave(client) {
   client.room = null;
   if (!r) return;
   const i = r.slots.findIndex((s) => s.id === client.id);
-  if (i >= 0) {
-    if (r.state === 'playing') {
-      r.slots[i].client = null;
-      if (r.game) {
-        const p = r.game.P.get(client.id);
-        if (p && !p.eliminated) r.game.eliminate(p, 'ha abandonado la partida');
-      }
-    } else r.slots.splice(i, 1);
-  }
-  cleanup(r);
+  try {
+    if (i >= 0) {
+      if (r.state === 'playing') {
+        r.slots[i].client = null;
+        if (r.game) {
+          const p = r.game.P.get(client.id);
+          if (p && !p.eliminated) r.game.eliminate?.(p, 'ha abandonado la partida');
+        }
+      } else r.slots.splice(i, 1);
+    }
+  } catch (e) { console.error('Error al sacar a un jugador de la partida', e); }
+  finally { cleanup(r); }
 }
 
 export function disconnected(client) {
