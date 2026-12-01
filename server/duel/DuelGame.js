@@ -177,6 +177,10 @@ export class DuelGame {
     }
     p.budget = Math.max(0, p.budget - Math.min(d, p.budget));
     const h = (c.f | 0) & 1 ? MV.H_CROUCH : MV.H;
+    // altura extra declarada por el cliente (salto de pared / encaramarse): solo cuenta si de
+    // verdad hay una pared o un borde al alcance; con tope por mensaje
+    const rc = Math.min(4, Math.max(0, num(c.rc, 0)));
+    if (rc > 0 && this.map.boxes.some((b) => m.x > b[0] - 1.1 && m.x < b[3] + 1.1 && m.z > b[2] - 1.1 && m.z < b[5] + 1.1 && b[4] > m.y - 0.3 && b[1] < m.y + 2.4 && !(m.x > b[0] && m.x < b[3] && m.z > b[2] && m.z < b[5]))) p.riseBonus = (p.riseBonus || 0) + rc;
     let ok = freeAt(this.map, x, y + 0.03, z, h - 0.06); // no se puede estar dentro de una caja
     if (ok) {
       // altura ganada desde el último apoyo: salto, plataformas, propulsor y empujones tienen su margen

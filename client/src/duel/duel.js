@@ -644,7 +644,8 @@ export class DuelClient {
 
   sendState() {
     const m = this.m;
-    this.net.send({ t: 'cmd', c: { k: 'st', x: +m.x.toFixed(3), y: +m.y.toFixed(3), z: +m.z.toFixed(3), vx: +m.vx.toFixed(2), vy: +m.vy.toFixed(2), vz: +m.vz.toFixed(2), yaw: +this.yaw.toFixed(4), pitch: +this.pitch.toFixed(4), f: (m.crouch ? 1 : 0) | (m.slide > 0 ? 2 : 0) | (m.ground ? 4 : 0) } });
+    this.net.send({ t: 'cmd', c: { k: 'st', x: +m.x.toFixed(3), y: +m.y.toFixed(3), z: +m.z.toFixed(3), vx: +m.vx.toFixed(2), vy: +m.vy.toFixed(2), vz: +m.vz.toFixed(2), yaw: +this.yaw.toFixed(4), pitch: +this.pitch.toFixed(4), f: (m.crouch ? 1 : 0) | (m.slide > 0 ? 2 : 0) | (m.ground ? 4 : 0), rc: m.riseCredit ? +m.riseCredit.toFixed(2) : undefined } });
+    m.riseCredit = 0;
   }
 
   // ---------------- bucle ----------------
@@ -692,6 +693,8 @@ export class DuelClient {
     else if (k === 'slidejump') this.fovPunch += 3;
     else if (k === 'dash') { sfx('dash', 0.1); this.fovPunch += 8; this.shake += 0.08; }
     else if (k === 'pad') { sfx('jpad', 0.1); this.fovPunch += 10; }
+    else if (k === 'walljump') { sfxAt('jump', 0.8, 0.05); this.fovPunch += 4; this.fx.dust(this.m.x, this.m.y + 0.6, this.m.z, 5); }
+    else if (k === 'mantle') { sfxAt('land', 0.35, 0.1); this.landDip = 0.06; }
   }
 
   updateOthers(dt) {

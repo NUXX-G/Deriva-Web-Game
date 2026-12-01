@@ -13,6 +13,7 @@ export const MV = {
   DASH: 11.5, DASH_CHARGES: 2, DASH_RECHARGE: 2.4,
   HALF: 0.34, H: 1.8, H_CROUCH: 1.1, EYE: 1.62, EYE_CROUCH: 0.98,
   STEP: 0.56, VMAX: 34, KILL_Y: -28, DT: 1 / 60,
+  WALLJUMP: 7.0, WALLPUSH: 6.5, WALLJUMPS: 2, MANTLE: 1.6, // salto de pared y encaramarse a bordes
 };
 
 export function newMover(x, y, z, yaw = 0) {
@@ -59,8 +60,9 @@ function moveAxis(map, m, axis, d, h, ev) {
     // escalón: si la caja es baja y hay sitio encima, subimos
     const top = b[4];
     if ((m.wasG || m.coyote > 0) && top - m.y <= MV.STEP && top - m.y > 0 && freeAt(map, m.x, top + 0.001, m.z, h)) { m.y = top + 0.001; m.stepped = true; continue; }
-    if (axis === 0) { m.x = d > 0 ? b[0] - r - 1e-4 : b[3] + r + 1e-4; m.vx = 0; }
-    else { m.z = d > 0 ? b[2] - r - 1e-4 : b[5] + r + 1e-4; m.vz = 0; }
+    if (axis === 0) { m.x = d > 0 ? b[0] - r - 1e-4 : b[3] + r + 1e-4; m.vx = 0; m.wallN = [d > 0 ? -1 : 1, 0]; }
+    else { m.z = d > 0 ? b[2] - r - 1e-4 : b[5] + r + 1e-4; m.vz = 0; m.wallN = [0, d > 0 ? -1 : 1]; }
+    m.wallT = 0.18; m.wallBox = b;
   }
 }
 
@@ -108,7 +110,17 @@ export function stepMover(map, m, inp, dt = MV.DT) {
   m.coyote = m.ground ? 0.1 : Math.max(0, m.coyote - dt);
 
   let jumped = false;
-  if (m.jumpBuf > 0 && (m.ground || m.coyote > 0) && freeAt(map, m.x, m.y + 0.05, m.z, MV.H_CROUCH)) {
+  m.wallT = Math.max(0, (m.wallT || 0) - dt);
+  if (m.ground) m.wallJumps = 0;
+  // SALTO DE PARED: en el aire, tocando una pared, al pulsar saltar. Empuja hacia fuera y arriba
+  if (m.jumpBuf > 0 && !m.ground && m.coyote <= 0 && m.wallT > 0 && (m.wallJumps || 0) < MV.WALLJUMPS && m.wallN) {
+    const [nx, nz] = m.wallN;
+    m.vy = MV.WALLJUMP; m.vx += nx * MV.WALLPUSH; m.vz += nz * MV.WALLPUSH;
+    m.wallJumps = (m.wallJumps || 0) + 1; m.wallT = 0; m.jumpBuf = 0; jumped = true;
+    m.riseCredit = (m.riseCredit || 0) + (MV.WALLJUMP * MV.WALLJUMP) / (2 * MV.G) + 0.3;
+    ev.push(['walljump']);
+  }
+  if (!jumped && m.jumpBuf > 0 && (m.ground || m.coyote > 0) && freeAt(map, m.x, m.y + 0.05, m.z, MV.H_CROUCH)) {
     m.vy = MV.JUMP; m.ground = false; m.coyote = 0; m.jumpBuf = 0; jumped = true;
     if (m.slide > 0) { m.slide = 0; ev.push(['slidejump']); }
     ev.push(['jump']);
@@ -165,7 +177,31 @@ export function stepMover(map, m, inp, dt = MV.DT) {
     }
     if (best) { m.y = best[4]; m.ground = true; m.groundBox = best; m.vy = 0; }
   }
-  if (m.ground) { m.airT = 0; } else m.airT += dt;
+  // en el aire, detectar paredes pegadas (a ~10 cm) aunque no se empuje contra ellas
+  if (!m.ground) {
+    const hh = heightOf(m) - 0.5;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const px = m.x + dx * 0.1, pz = m.z + dz * 0.1, r = MV.HALF;
+      const b = map.boxes.find((q) => px + r > q[0] && px - r < q[3] && m.y + 0.3 + hh > q[1] && m.y + 0.3 < q[4] && pz + r > q[2] && pz - r < q[5]);
+      if (b) { m.wallN = [-dx, -dz]; m.wallT = Math.max(m.wallT || 0, 0.12); m.wallBox = b; break; }
+    }
+  }
+  // ENCARAMARSE (mantle): de frente contra un borde que queda entre el escalón y ~1,6 m sobre los pies,
+  // en el aire (o al saltar) y empujando hacia delante: impulso justo para subir y un poco hacia dentro
+  m.mantleCd = Math.max(0, (m.mantleCd || 0) - dt);
+  if (!m.ground && m.wallT > 0.1 && m.wallBox && m.mantleCd <= 0 && wl > 1e-3 && (inp.f || 0) > 0 && m.vy < 4) {
+    const [nx, nz] = m.wallN, into = -(wx * nx + wz * nz);
+    const top = m.wallBox[4], dh = top - m.y;
+    if (into > 0.5 && dh > MV.STEP * 0.6 && dh <= MV.MANTLE && freeAt(map, m.x - nx * (MV.HALF + 0.25), top + 0.02, m.z - nz * (MV.HALF + 0.25), MV.H_CROUCH)) {
+      const need = Math.sqrt(2 * MV.G * (dh + 0.18));
+      if (need > m.vy) { m.riseCredit = (m.riseCredit || 0) + dh + 0.3; m.vy = need; }
+      m.mantle = 0.32; m.mantleN = [nx, nz]; m.mantleCd = 0.45;
+      ev.push(['mantle']);
+    }
+  }
+  // mientras sube, sigue apretando hacia el borde para quedar encima
+  if (m.mantle > 0) { m.mantle -= dt; const [nx, nz] = m.mantleN; const along = -(m.vx * nx + m.vz * nz); if (along < 3) { m.vx -= nx * (3 - along); m.vz -= nz * (3 - along); } }
+  if (m.ground) { m.airT = 0; m.mantle = 0; } else m.airT += dt;
 
   // plataformas de salto
   if (m.ground && m.padT <= 0) {
