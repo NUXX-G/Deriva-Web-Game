@@ -15,11 +15,13 @@ import { heroWeapon, enemyGeometry, obstacleGeometry } from './models.js';
 import { settings } from '../game/scene.js';
 import { sfx, sfxAt } from '../game/audio.js';
 import './coop.css';
+import { GameLock, isTouchDevice, pauseMenu } from '../game/lock.js';
+import { AUTO, choiceInfo } from '../../../shared/coop/arsenal.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const INTERP = 0.1, SEND_HZ = 20;
 const EKEYS = Object.keys(ENEMIES);
-const PROJ_COL = { arrow: '#e6fffb', feather: '#ffd36b', spore: '#c07bff', shot: '#ffb347', wisp: '#6ff0e6', orb: '#ff5e8a' };
+const PROJ_COL = { arrow: '#e6fffb', feather: '#ffd36b', spore: '#c07bff', shot: '#ffb347', wisp: '#6ff0e6', orb: '#ff5e8a', gale: '#bfefff' };
 const now = () => performance.now() / 1000;
 const _v = new THREE.Vector3(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -262,7 +264,8 @@ export class CoopClient {
       <div class="ch-party" id="c-party"></div>
       <div class="ch-bar">
         <div class="ch-hp"><div class="hpb"><i id="c-hpb"></i><u id="c-shb"></u></div><span id="c-hpn"></span></div>
-        <div class="ch-abs">${A('p', 'Clic', this.H.primary.name)}${A('s', 'Clic der.', this.H.secondary.name)}${A('d', 'Espacio', 'Esquiva')}${A('u', 'Q', this.H.ult.name)}</div>
+        <div class="ch-xp"><b id="c-lvl">1</b><div><i id="c-xpb"></i></div><small id="c-xpn"></small></div>
+        <div class="ch-abs"><div class="ch-ws" id="c-ws"></div>${A('d', 'Espacio', 'Esquiva')}</div>
         <div class="ch-boons" id="c-boons"></div>
       </div>
       <div class="ch-prompt" id="c-prompt"></div>
@@ -271,7 +274,7 @@ export class CoopClient {
       <div class="ch-pick" id="c-pick"></div>
       <div class="ch-down" id="c-down"></div>
       <div class="ch-dmg" id="c-dmg"></div>
-      <div class="ch-help" id="c-help"><b>WASD</b> moverse · <b>ratón</b> apuntar · <b>clic</b> ${esc(this.H.primary.name)} · <b>clic der.</b> ${esc(this.H.secondary.name)} · <b>Espacio</b> esquivar · <b>Q</b> ${esc(this.H.ult.name)} · <b>E</b> encender el Faro / usar altar · <b>rueda</b> zoom</div>`;
+      <div class="ch-help" id="c-help"><b>WASD</b> moverse · <b>Espacio</b> esquivar · tus armas disparan solas · recoge el <b>éter</b> para subir de nivel · <b>1 2 3</b> elegir mejora · <b>E</b> altar / Faro · <b>rueda</b> zoom · <b>Esc</b> pausa</div>`;
     this.ui.appendChild(el);
     this.hud = el; this.$ = (id) => el.querySelector('#' + id);
     this.tags = document.createElement('div'); this.tags.className = 'ctags';
@@ -307,9 +310,14 @@ export class CoopClient {
     if (this.nums.length > 60) this.nums.shift().remove();
   }
 
-  showChoices(list) {
+  showChoices(list, lvl = 0) {
     const el = this.$('c-pick');
-    el.innerHTML = `<h3>Elige una mejora</h3><div class="cards">${list.map((k, i) => { const B = BOON_BY[k]; return `<button class="card r${B.rare}" data-i="${i}"><span class="ic">${B.icon}</span><b>${esc(B.name)}</b><p>${esc(B.desc)}</p><small>${['Común', 'Rara', 'Legendaria'][B.rare]} · ${i + 1}</small></button>`; }).join('')}</div>`;
+    const W = Object.fromEntries(this.myWeapons || []), Bn = this.meP?.boons || {};
+    el.classList.toggle('lvlup', !!lvl);
+    el.innerHTML = `<h3>${lvl ? `¡Nivel ${lvl}! Elige con <b>1</b> <b>2</b> <b>3</b>` : 'Elige una mejora'}</h3><div class="cards">${list.map((c, i) => {
+      const I = choiceInfo(c, W, Bn);
+      const tag = I.kind === 'w' ? (I.isNew ? 'Arma nueva' : `Arma · nivel ${I.lvl}`) : `${['Común', 'Rara', 'Legendaria'][I.rare]}${I.lvl > 1 ? ' · nivel ' + I.lvl : ''}`;
+      return `<button class="card r${I.rare} ${I.kind === 'w' ? 'wpn' : ''}" data-i="${i}"><span class="ic">${I.icon}</span><b>${esc(I.name)}</b><p>${esc(I.desc)}</p><small>${tag} · ${i + 1}</small></button>`; }).join('')}</div>`;
     el.classList.add('on');
     el.querySelectorAll('[data-i]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); this.pick(+b.dataset.i); }));
     this.choosing = list;
@@ -330,31 +338,38 @@ export class CoopClient {
       down: (e) => {
         if (e.target?.tagName === 'INPUT') return;
         const k = e.key.toLowerCase(); this.keys.add(k);
-        if (k === 'escape') { this.toggleMenu(); return; }
+        if (this.menu) {
+          if (k === 'q') { e.preventDefault(); this.net.send({ t: 'leaveRoom' }); return; }
+          if (k === 'escape' && performance.now() - (this.unlockAt || 0) > 350) { this.toggleMenu(); this.lock.request(); }
+          return;
+        }
+        if (k === 'escape') { if (!this.lock.wanted) this.toggleMenu(); return; }
+        if (!this.ended) this.lock.request();
         if (k === 'e') this.net.send({ t: 'cmd', c: { k: 'use' } });
-        if (k === 'q') this.attack('u');
         if (this.choosing && ['1', '2', '3'].includes(k)) this.pick(+k - 1);
         if (k === ' ') e.preventDefault();
       },
       up: (e) => this.keys.delete(e.key.toLowerCase()),
       blur: () => { this.keys.clear(); this.mouse.l = this.mouse.r = false; },
       move: (e) => { this.mouse.x = e.clientX; this.mouse.y = e.clientY; },
-      mdown: (e) => { if (e.target !== canvas) return; if (e.button === 0) this.mouse.l = true; if (e.button === 2) { this.mouse.r = true; this.attack('s'); } },
+      mdown: (e) => { if (!this.menu && !this.ended && !e.target.closest?.('button, input, select, a')) this.lock.request(); },
       mup: (e) => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; },
       ctx: (e) => { if (e.target === canvas) e.preventDefault(); },
-      wheel: (e) => { if (e.target === canvas) this.camDist = Math.max(16, Math.min(48, this.camDist + Math.sign(e.deltaY) * 2.5)); },
+      wheel: (e) => { if (!this.menu) this.camDist = Math.max(16, Math.min(48, this.camDist + Math.sign(e.deltaY) * 2.5)); },
     };
     addEventListener('keydown', this.h_.down); addEventListener('keyup', this.h_.up); addEventListener('blur', this.h_.blur);
     addEventListener('mousemove', this.h_.move); addEventListener('mousedown', this.h_.mdown); addEventListener('mouseup', this.h_.mup);
     addEventListener('contextmenu', this.h_.ctx); addEventListener('wheel', this.h_.wheel, { passive: true });
-    if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) this.bindTouch();
+    // ratón capturado: no hace falta para nada (las armas apuntan solas); Esc lo suelta y pausa
+    this.lock = new GameLock(canvas, { onLock: () => { if (this.menu) this.toggleMenu(); }, onUnlock: () => { this.unlockAt = performance.now(); if (!this.ended && !this.menu) this.toggleMenu(); } });
+    if (isTouchDevice()) this.bindTouch();
   }
 
   // táctil: stick izquierdo para moverse, stick derecho para apuntar y atacar, botones
   bindTouch() {
     this.touch = { mx: 0, mz: 0, ax: 0, az: 0, fire: false };
     const pad = document.createElement('div'); pad.className = 'ch-touch';
-    pad.innerHTML = `<div class="ts l"><i></i></div><div class="ts r"><i></i></div><button data-t="s">${esc(this.H.secondary.name)}</button><button data-t="u">${esc(this.H.ult.name)}</button><button data-t="d">ESQUIVA</button><button data-t="e">USAR</button>`;
+    pad.innerHTML = `<div class="ts l"><i></i></div><div class="ts r"><i></i></div><button data-t="d">ESQUIVA</button><button data-t="e">USAR</button><button data-t="1">1</button><button data-t="2">2</button><button data-t="3">3</button>`;
     this.hud.appendChild(pad);
     const [L, Rr] = pad.querySelectorAll('.ts');
     const st = { l: null, r: null };
@@ -367,7 +382,7 @@ export class CoopClient {
       let used = false;
       for (const t of e.changedTouches) {
         const b = t.target.closest?.('[data-t]');
-        if (b) { const k = b.dataset.t; used = true; if (k === 'e') this.net.send({ t: 'cmd', c: { k: 'use' } }); else if (k === 'd') this.touch.dash = true; else this.attack(k); continue; }
+        if (b) { const k = b.dataset.t; used = true; if (k === 'e') this.net.send({ t: 'cmd', c: { k: 'use' } }); else if (k === 'd') this.touch.dash = true; else if (this.choosing) this.pick(+k - 1); continue; }
         if (t.target.closest?.('.ch-pick, .end, .modal-bg')) continue;
         const which = t.clientX < innerWidth / 2 ? 'l' : 'r';
         if (st[which]) continue;
@@ -389,10 +404,14 @@ export class CoopClient {
     if (T && (Math.abs(T.mx) > 0.15 || Math.abs(T.mz) > 0.15)) { mx = T.mx; mz = T.mz; }
     const dashNow = k.has(' ') || !!T?.dash; if (T) T.dash = false;
     const dash = dashNow && !this.dashWas; this.dashWas = dashNow;
+    if (mx || mz) this.face = Math.atan2(mx, mz);
     return { mx, mz, dash, face: this.face };
   }
 
   updateAim() {
+    // la cámara se adelanta un poco hacia donde caminas
+    this.aim.set(this.h.x + Math.sin(this.face || 0) * 6, 0, this.h.z + Math.cos(this.face || 0) * 6);
+    return;
     if (this.touch) {
       if (Math.hypot(this.touch.ax, this.touch.az) > 0.2) this.face = Math.atan2(this.touch.ax, this.touch.az);
       this.aim.set(this.h.x + Math.sin(this.face || 0) * 8, 0, this.h.z + Math.cos(this.face || 0) * 8);
@@ -429,10 +448,11 @@ export class CoopClient {
     for (const e of m.ev || []) this.onEvent(e);
     for (const r of m.p) {
       const p = this.bySlot.get(r[0]); if (!p) continue;
-      p.hp = r[4]; p.maxHp = r[5]; p.shield = r[6]; p.fl = r[7]; p.rev = r[8]; p.kills = r[9];
+      p.hp = r[4]; p.maxHp = r[5]; p.shield = r[6]; p.fl = r[7]; p.rev = r[8]; p.kills = r[9]; p.lvl = r[10]; p.orbN = r[11] || 0; p.orbR = r[12] || 0; p.auraR = r[13] || 0;
       if (!p.me) { p.snaps.push({ t: m.time, x: r[1], z: r[2], face: r[3] }); if (p.snaps.length > 20) p.snaps.shift(); }
     }
-    if (m.me) { if (Math.abs(this.cd.s - m.me[1]) > 0.25) this.cd.s = m.me[1]; if (Math.abs(this.cd.u - m.me[2]) > 0.25) this.cd.u = m.me[2]; }
+    if (m.me) { this.lvl = m.me[0]; this.xp = m.me[1]; this.xpNeed = m.me[2]; this.myWeapons = m.me[3]; this.pendLv = m.me[6]; }
+    this.gems = m.gm || []; this.islandLeft = m.it;
     // enemigos
     const seen = new Set();
     for (const r of m.e) {
@@ -474,10 +494,12 @@ export class CoopClient {
         break;
       }
       case 'guardian': this.bossName = e.name; this.faroOn = true; this.banner(e.titan ? 'El Titán Errante' : e.name, e.titan ? 'Derribadlo y la expedición habrá valido la pena' : 'El guardián del Faro despierta', 3000, 'boss'); sfx('warn'); this.shake += 0.6; break;
-      case 'faro': { const p = this.bySlot.get(e.by); this.feed(`${this.nameOf(p)} enciende el Faro`); break; }
+      case 'faro': { const p = this.bySlot.get(e.by); if (p) this.feed(`${this.nameOf(p)} enciende el Faro`); else this.banner('El Faro despierta', 'Su guardián viene a por vosotros', 2400, 'boss'); break; }
       case 'altar': { const p = this.bySlot.get(e.by); this.feed(`${this.nameOf(p)} usa un altar`); const a = this.altarMeshes.find((x) => Math.hypot(x.a.x - e.x, x.a.z - e.z) < 1); if (a) { a.a.used = true; a.gem.material.color.set('#444455'); } break; }
-      case 'boons': this.showChoices(e.c); break;
-      case 'boon': { const p = this.bySlot.get(e.s); if (p) { p.boons[e.b] = (p.boons[e.b] || 0) + 1; if (p.me) { this.applyStats(); this.renderBoons(); this.banner(BOON_BY[e.b].name, BOON_BY[e.b].desc, 1800, 'boon'); } } break; }
+      case 'boons': this.showChoices(e.c, e.lvl); break;
+      case 'lvl': { const p = this.bySlot.get(e.s); if (p?.me) { sfx('built', 0.1); this.fx.burst?.(this.h.x, 1, this.h.z, '#ffd36b'); } break; }
+      case 'swing': { const p = this.bySlot.get(e.s); if (p) { const f = p.fig.position; for (let i = 0; i < 10; i++) { const a = e.a - 1.6 + (i / 9) * 3.2; this.fx.sparks.emit(f.x + Math.sin(a) * e.r * 0.8, 1.0, f.z + Math.cos(a) * e.r * 0.8, 1, '#ffb347', 1.5, 0.25, 0.14, 0); } if (p.me) sfxAt('kick', 0.35, 0.08); } break; }
+      case 'boon': { const p = this.bySlot.get(e.s); if (!p) break; if (e.w) { if (p.me) this.banner(AUTO[e.w].name + (e.l > 1 ? ' · nivel ' + e.l : ''), e.l > 1 ? 'Más daño y menos recarga' : AUTO[e.w].desc, 1400, 'boon'); break; } p.boons[e.b] = (p.boons[e.b] || 0) + 1; if (p.me) { this.applyStats(); this.renderBoons(); this.banner(BOON_BY[e.b].name, BOON_BY[e.b].desc, 1600, 'boon'); } break; }
       case 'cleared': this.banner('¡Isla despejada!', 'El Faro brilla. Elegid vuestras mejoras.', 3000, 'win'); sfx('win'); for (const en of this.enemies.values()) en.dying = 0.01; break;
       case 'travel': this.banner('Cruzando el abismo…', `Rumbo a la isla ${e.n + 1}`, e.t * 1000, ''); sfx('dock'); break;
       case 'dmg': this.dmgNumber(e.x, e.z, e.v, e.c); break;
@@ -555,12 +577,12 @@ export class CoopClient {
         if (ev.includes('dash')) { sfx('dash', 0.1); this.justDashed = true; this.fx.dust(this.h.x, 0, this.h.z, 8); }
         inp.dash = false;
       }
-      if ((this.mouse.l || this.touch?.fire) && this.cd.p <= 0.02) this.attack('p');
       if (now() - this.lastSend > 1 / SEND_HZ) { this.lastSend = now(); this.sendState(); }
     }
     this.updatePlayers(dt);
     this.updateEnemies(dt);
     this.updateProjs();
+    this.updateGems(dt);
     this.updateZones(dt);
     this.updateWorld(dt);
     this.updateCamera(dt);
@@ -649,6 +671,43 @@ export class CoopClient {
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }
 
+  // éter en el suelo, orbes que giran y auras (con la misma fórmula que el servidor)
+  updateGems(dt) {
+    if (!this.gemMesh) {
+      const geo = new THREE.OctahedronGeometry(0.22, 0); geo.scale(1, 1.5, 1);
+      this.gemMesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ toneMapped: false }), 260);
+      this.gemMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(260 * 3), 3);
+      this.gemMesh.frustumCulled = false; this.root.add(this.gemMesh);
+      this.orbMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 1), new THREE.MeshBasicMaterial({ color: '#aef6ff', toneMapped: false }), 200);
+      this.orbMesh.frustumCulled = false; this.root.add(this.orbMesh);
+      this.auras = new Map();
+    }
+    const G = this.gems || [], c = new THREE.Color();
+    const gm = this.gemMesh; gm.count = Math.min(260, G.length);
+    for (let i = 0; i < gm.count; i++) {
+      const q = G[i], big = q[3] ? 1.6 : 1;
+      _q.setFromAxisAngle(_s.set(0, 1, 0), this.time * 2 + q[0]);
+      gm.setMatrixAt(i, _m4.compose(_v.set(q[1], 0.45 + Math.sin(this.time * 3 + q[0]) * 0.12, q[2]), _q, _s.set(big, big, big)));
+      gm.setColorAt(i, c.set(q[3] ? '#ffd36b' : '#6ff0e6'));
+    }
+    gm.instanceMatrix.needsUpdate = true; if (gm.instanceColor) gm.instanceColor.needsUpdate = true;
+    const t = (this.clockOff == null ? 0 : now() + this.clockOff);
+    const om = this.orbMesh; let n = 0;
+    for (const p of this.players) {
+      if (!p.orbN || p.fl & 3) continue;
+      const f = p.fig.position;
+      for (let k = 0; k < p.orbN && n < 200; k++) { const a = t * AUTO.orbes.spin + (k / p.orbN) * Math.PI * 2; om.setMatrixAt(n++, _m4.compose(_v.set(f.x + Math.sin(a) * p.orbR, 1.0, f.z + Math.cos(a) * p.orbR), _q.identity(), _s.set(1, 1, 1))); }
+    }
+    om.count = n; om.instanceMatrix.needsUpdate = true;
+    for (const p of this.players) {
+      let au = this.auras.get(p.slot);
+      if (p.auraR && !(p.fl & 3)) {
+        if (!au) { au = ring(1, '#ff9a4a', 0.22, true); this.root.add(au); this.auras.set(p.slot, au); }
+        au.visible = true; au.position.set(p.fig.position.x, 0.08, p.fig.position.z); au.scale.setScalar(p.auraR * (1 + Math.sin(this.time * 6) * 0.04)); au.material.opacity = 0.16 + Math.sin(this.time * 6) * 0.05;
+      } else if (au) au.visible = false;
+    }
+  }
+
   updateZones(dt) {
     for (const list of [this.zones, this.tels]) for (let i = list.length - 1; i >= 0; i--) {
       const z = list[i]; z.t -= dt;
@@ -696,17 +755,19 @@ export class CoopClient {
     $('c-hpb').style.width = Math.max(0, (me.hp / Math.max(1, me.maxHp)) * 100) + '%';
     $('c-shb').style.width = Math.min(100, (me.shield / Math.max(1, me.maxHp)) * 100) + '%';
     $('c-hpn').textContent = `${Math.max(0, Math.round(me.hp))} / ${me.maxHp}`;
-    const setAb = (k, cd, max) => { const el = $('c-ab-' + k); el.querySelector('i').style.height = (max ? Math.min(1, cd / max) * 100 : 0) + '%'; el.classList.toggle('ready', cd <= 0.05); };
-    setAb('p', this.cd.p, this.H.primary.cd / this.st.atkSpeed);
-    setAb('s', this.cd.s, this.H.secondary.cd * this.st.cdMul);
-    setAb('u', this.cd.u, this.H.ult.cd * this.st.cdMul);
+    // nivel, experiencia y arsenal
+    $('c-lvl').textContent = this.lvl || 1;
+    $('c-xpb').style.width = Math.min(100, ((this.xp || 0) / Math.max(1, this.xpNeed || 1)) * 100) + '%';
+    $('c-xpn').textContent = this.pendLv > 1 ? `+${this.pendLv - 1} por elegir` : '';
+    const sig = JSON.stringify(this.myWeapons || []);
+    if (sig !== this._wsig) { this._wsig = sig; $('c-ws').innerHTML = (this.myWeapons || []).map(([k, l]) => `<span class="w" title="${esc(AUTO[k]?.name)}"><i>${AUTO[k]?.icon || '?'}</i><b>${'•'.repeat(l)}</b></span>`).join(''); }
     const dEl = $('c-ab-d'); dEl.querySelector('i').style.height = this.h.dashes > 0 ? '0%' : Math.min(100, (this.h.dashCd / DASH.cd) * 100) + '%'; dEl.classList.toggle('ready', this.h.dashes > 0); dEl.dataset.n = this.h.dashMax > 1 ? this.h.dashes : '';
     $('c-isle').textContent = this.isl.final ? 'Ojo del Abismo' : `Isla ${this.islandN + 1}/${this.total} · ${this.isl.biome.name}`;
     $('c-time').textContent = fmtT(this.runT || 0);
     $('c-dn').textContent = this.dn || 'Calma';
     $('c-dbar').style.width = Math.min(100, ((this.coef || 1) - 1) * 18) + '%';
     let obj = '';
-    if (this.phase === 'explore') obj = 'Encuentra el Faro roto y enciéndelo (E). Los altares dan mejoras.';
+    if (this.phase === 'explore') obj = `Sobrevive: el Faro despierta en ${fmtT(this.islandLeft ?? 0)} · altares (E) para mejoras`;
     else if (this.phase === 'guardian') obj = this.isl.final ? 'Derrota al Titán Errante' : 'Derrota al guardián del Faro';
     else if (this.phase === 'boons') obj = `Elegid mejora · ${Math.ceil(this.phaseT || 0)} s`;
     else if (this.phase === 'travel') obj = 'Cruzando el abismo…';
@@ -728,7 +789,7 @@ export class CoopClient {
     let prompt = '';
     if (this.alive() && this.phase === 'explore') {
       const f = this.isl.faro;
-      if (Math.hypot(this.h.x - f.x, this.h.z - f.z) < 4.5) prompt = '<b>E</b> Encender el Faro (despierta al guardián)';
+      if (Math.hypot(this.h.x - f.x, this.h.z - f.z) < 4.5) prompt = '<b>E</b> Encender ya el Faro (el guardián despierta antes)';
       else for (const a of this.altarMeshes) if (!a.a.used && Math.hypot(this.h.x - a.a.x, this.h.z - a.a.z) < 3) prompt = '<b>E</b> Ofrenda en el altar: elige una mejora';
       // compañero caído cerca
       for (const p of this.players) if (!p.me && p.fl & 1 && Math.hypot(p.fig.position.x - this.h.x, p.fig.position.z - this.h.z) < 3) prompt = `Levantando a ${esc(p.name)}… ${p.rev}%`;
@@ -740,28 +801,24 @@ export class CoopClient {
   toast(t, ok) { this._toast(t, ok); }
   toggleMenu() {
     if (this.menu) { this.menu.remove(); this.menu = null; return; }
-    const m = document.createElement('div');
-    m.className = 'modal-bg';
-    m.innerHTML = `<div class="pause glass"><h3>Pausa</h3>
-      <label>Volumen <input type="range" min="0" max="1" step="0.05" value="${settings.volume}" id="cm-vol"></label>
-      <p style="color:var(--nube-3);font-size:13px;margin:0">La expedición sigue mientras tanto: tus compañeros cuentan contigo.</p>
-      <button class="btn" id="cm-back">Seguir (Esc)</button>
-      <button class="btn ghost" id="cm-leave">Abandonar la expedición</button></div>`;
-    this.ui.appendChild(m); this.menu = m;
-    m.querySelector('#cm-vol').oninput = (e) => { settings.volume = +e.target.value; settings.save(); };
-    m.querySelector('#cm-back').onclick = () => this.toggleMenu();
-    m.querySelector('#cm-leave').onclick = () => this.net.send({ t: 'leaveRoom' });
+    this.keys.clear();
+    this.menu = pauseMenu(this.ui, {
+      note: 'La expedición sigue mientras tanto: tus compañeros cuentan contigo.', leaveLabel: 'Abandonar la expedición', settings,
+      onResume: () => { this.toggleMenu(); this.lock.request(); },
+      onLeave: () => this.net.send({ t: 'leaveRoom' }),
+    });
   }
 
   showEnd(sum) {
     this.ended = true;
+    this.lock?.release(); this.menu?.remove(); this.menu = null;
     const won = sum.result === 'win';
     const rows = [...sum.players].sort((a, b) => b.stats.dmg - a.stats.dmg);
     const el = document.createElement('div'); el.className = 'end';
     el.innerHTML = `<div class="card glass coop-end"><h2 class="${won ? 'win' : ''}">${won ? 'Expedición completada' : 'Expedición perdida'}</h2>
       <p class="why">${won ? 'El Titán Errante ha caído.' : `Llegasteis a la isla ${sum.island + 1} de ${sum.total}.`} Tiempo: ${fmtT(sum.time)}</p>
-      <table class="score" style="position:static;transform:none;min-width:0;padding:0"><tr><th>Expedicionario</th><th>Héroe</th><th>Daño</th><th>Bajas</th><th>Caídas</th><th>Rescates</th><th>Mejoras</th></tr>
-      ${rows.map((p) => `<tr class="${p.id === this.init.you ? 'me' : ''}"><td><span class="dot" style="background:${PLAYER_COLORS[p.color]?.hex}"></span>${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</td><td>${HEROES[p.hk]?.name || ''}</td><td>${p.stats.dmg.toLocaleString('es-ES')}</td><td>${p.stats.kills}</td><td>${p.stats.downs}</td><td>${p.stats.revives}</td><td>${Object.entries(p.boons || {}).map(([k, n]) => `<span title="${esc(BOON_BY[k]?.name)}">${BOON_BY[k]?.icon}${n > 1 ? n : ''}</span>`).join(' ')}</td></tr>`).join('')}</table>
+      <table class="score" style="position:static;transform:none;min-width:0;padding:0"><tr><th>Expedicionario</th><th>Héroe</th><th>Nivel</th><th>Daño</th><th>Bajas</th><th>Caídas</th><th>Rescates</th><th>Mejoras</th></tr>
+      ${rows.map((p) => `<tr class="${p.id === this.init.you ? 'me' : ''}"><td><span class="dot" style="background:${PLAYER_COLORS[p.color]?.hex}"></span>${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</td><td>${HEROES[p.hk]?.name || ''}</td><td>${p.stats.lvl || 1}</td><td>${p.stats.dmg.toLocaleString('es-ES')}</td><td>${p.stats.kills}</td><td>${p.stats.downs}</td><td>${p.stats.revives}</td><td>${Object.entries(p.weapons || {}).map(([k, l]) => `<span title="${esc(AUTO[k]?.name)} · nivel ${l}">${AUTO[k]?.icon}${l}</span>`).join(' ')} ${Object.entries(p.boons || {}).map(([k, n]) => `<span title="${esc(BOON_BY[k]?.name)}">${BOON_BY[k]?.icon}${n > 1 ? n : ''}</span>`).join(' ')}</td></tr>`).join('')}</table>
       <div style="display:flex;gap:10px;margin-top:20px"><button class="btn primary" id="e-lobby">Volver a la sala</button></div></div>`;
     this.ui.appendChild(el);
     el.querySelector('#e-lobby').onclick = () => this.net.send({ t: 'backToLobby' });
@@ -770,6 +827,7 @@ export class CoopClient {
   dispose() {
     const H = this.h_;
     removeEventListener('keydown', H.down); removeEventListener('keyup', H.up); removeEventListener('blur', H.blur);
+    this.lock?.dispose();
     removeEventListener('mousemove', H.move); removeEventListener('mousedown', H.mdown); removeEventListener('mouseup', H.mup);
     removeEventListener('contextmenu', H.ctx); removeEventListener('wheel', H.wheel);
     if (H.ts) { removeEventListener('touchstart', H.ts); removeEventListener('touchmove', H.tm); removeEventListener('touchend', H.te); removeEventListener('touchcancel', H.te); }

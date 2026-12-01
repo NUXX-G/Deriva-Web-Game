@@ -7,7 +7,7 @@
 import { stepHero } from '../../shared/coop/island.js';
 import { BOON_BY } from '../../shared/coop/defs.js';
 
-const KEEP = { forja: 1.6, espesura: 9, alados: 11 };
+const KEEP = { forja: 2.6, espesura: 8, alados: 10 };
 const RANGE = { forja: 3, espesura: 17, alados: 22 };
 
 export class CoopBot {
@@ -19,10 +19,14 @@ export class CoopBot {
   }
 
   pickBoon(choices) {
-    // la más rara; a igualdad, la que mejor le va a su clase
+    // armas nuevas y subir las que ya tiene primero; luego pasivos raros y los de su clase
     const pref = { forja: ['coraza', 'titan', 'sangre', 'filo'], espesura: ['eco', 'chispa', 'multi', 'regen'], alados: ['multi', 'prisa', 'ojo', 'racimo'] }[this.p.hk] || [];
     let best = 0, bs = -1;
-    choices.forEach((k, i) => { const s = (BOON_BY[k]?.rare || 0) * 10 + (pref.includes(k) ? 5 : 0) + this.R(); if (s > bs) { bs = s; best = i; } });
+    choices.forEach((c, i) => {
+      const [t, k] = c.includes(':') ? c.split(':') : ['b', c];
+      const s = t === 'w' ? (this.p.weapons[k] ? 9 : 12) : (BOON_BY[k]?.rare || 0) * 6 + (pref.includes(k) ? 5 : 0);
+      if (s + this.R() > bs) { bs = s + this.R(); best = i; }
+    });
     return best;
   }
 
@@ -60,14 +64,28 @@ export class CoopBot {
       const altar = g.isl.altars.find((a) => !a.used && Math.hypot(a.x - h.x, a.z - h.z) < 22);
       if (altar && g.phase === 'explore') { go(altar.x, altar.z, 1.5); if (Math.hypot(altar.x - h.x, altar.z - h.z) < 2.5) g.use(p); }
       else if (lead) go(lead.h.x + Math.sin(p.slot) * 3, lead.h.z + Math.cos(p.slot) * 3, 2.5);
-      else if (g.phase === 'explore' && !lead && g.islandT < 45) {
+      else if (g.phase === 'explore' && !lead) {
         // explorar: un punto al azar de la isla cada cierto tiempo
         if (!this.wander || Math.hypot(this.wander[0] - h.x, this.wander[1] - h.z) < 3 || this.R() < dt * 0.1) { const a = this.R() * Math.PI * 2, r = g.isl.base * (0.2 + this.R() * 0.5); this.wander = [Math.cos(a) * r, Math.sin(a) * r]; }
         go(this.wander[0], this.wander[1], 2);
       }
-      else if (g.phase === 'explore' && (g.islandT > 150 || !humans.length)) { go(g.isl.faro.x, g.isl.faro.z, 2); if (Math.hypot(g.isl.faro.x - h.x, g.isl.faro.z - h.z) < 4) g.use(p); }
+      // (el Faro despierta solo al acabarse el tiempo de la isla: los bots ya no lo encienden antes)
       else if (g.guardian) go(g.guardian.x, g.guardian.z, 10);
     }
+    // supervivencia: las armas disparan solas, así que lo importante es no dejarse rodear (huir de la
+    // masa de enemigos cercanos) y recoger el éter cuando no hay peligro inmediato
+    let rx = 0, rz = 0;
+    const RR = p.weapons.martillo && Object.keys(p.weapons).length < 3 ? 2.4 : 6; // con el martillo hay que dejar que se acerquen
+    for (const e of g.enemies) { if (e.dead || e.spawnT > 0) continue; const dx = h.x - e.x, dz = h.z - e.z, d = Math.hypot(dx, dz); if (d < RR && d > 0.01) { const w = (RR - d) / RR / d; rx += dx * w; rz += dz * w; } }
+    const rl = Math.hypot(rx, rz);
+    if (rl > 0.25) { mx = mx * 0.4 + rx / rl; mz = mz * 0.4 + rz / rl; }
+    else if (!down && g.gems.length) {
+      let gm = null, gd = 14; for (const q of g.gems) { const d = Math.hypot(q.x - h.x, q.z - h.z); if (d < gd) { gd = d; gm = q; } }
+      if (gm && td > 4) go(gm.x, gm.z, 0.3);
+    }
+    // no acercarse al borde de la isla
+    if (!g.isl.inside(h.x + mx * 2.5, h.z + mz * 2.5, 1)) { const a = Math.atan2(h.z, h.x); mx = -Math.cos(a) * 0.8 + mx * 0.3; mz = -Math.sin(a) * 0.8 + mz * 0.3; }
+    const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     // esquivar proyectiles que vienen directos (de lado, como haría una persona)
     for (const q of g.projs) {
       if (q.team !== 1) continue;
@@ -84,11 +102,11 @@ export class CoopBot {
     }
     // esquivar si va justo de vida y le rodean, o si un jefe embiste
     if ((p.hp < p.st.maxHp * 0.35 && td < 3) || (tgt?.boss && tgt.state === 13 && td < 6)) { dash = true; if (tgt) { const dx = h.x - tgt.x, dz = h.z - tgt.z, d = Math.hypot(dx, dz) || 1; mx = dx / d; mz = dz / d; } }
-    const face = tgt && td < RANGE[hk] + 2 ? Math.atan2(tgt.x - h.x, tgt.z - h.z) : Math.atan2(mx, mz) || h.face;
+    const face = mx || mz ? Math.atan2(mx, mz) : h.face;
     stepHero(g.isl, h, { mx, mz, dash, face }, p.st.speed, dt);
 
-    // ataques
-    if (tgt && g.phase !== 'boons') {
+    // (las armas disparan solas en el servidor)
+    if (false) {
       const aim = Math.atan2(tgt.x - h.x, tgt.z - h.z) + (this.R() - 0.5) * 0.08;
       if (td < RANGE[hk]) g.attack(p, 'p', aim, tgt.x, tgt.z);
       const cluster = g.enemies.filter((e) => !e.dead && Math.hypot(e.x - tgt.x, e.z - tgt.z) < 5).length;
@@ -98,7 +116,7 @@ export class CoopBot {
         if (hk === 'alados' && (cluster >= 3 || tgt.boss) && td < 10) g.attack(p, 'u', aim, tgt.x, tgt.z);
       }
     }
-    if (hk === 'espesura' && p.cd.u <= 0) {
+    if (false) {
       const hurt = g.players.filter((q) => !q.gone && !q.dead && Math.hypot(q.h.x - h.x, q.h.z - h.z) < 6 && (q.downed || q.hp < q.st.maxHp * 0.5)).length;
       if (hurt >= 1) g.attack(p, 'u', h.face, h.x, h.z);
     }

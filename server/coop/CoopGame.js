@@ -12,10 +12,13 @@ import { GAMES } from '../../shared/games.js';
 import { HEROES, ENEMIES, GUARDIANS, TITAN, BOONS, BOON_BY, heroStats, difficulty, diffName, ISLANDS, DASH } from '../../shared/coop/defs.js';
 import { generateIsland, newHero, stepHero } from '../../shared/coop/island.js';
 import { CoopBot } from './CoopBot.js';
+import { AUTO, START_WEAPON, MAX_WLVL, MAX_WEAPONS, weaponAt, xpNeed, levelChoices, AUTO_KEYS } from '../../shared/coop/arsenal.js';
 
 const TICK = 30;
 const ENEMY_KEYS = Object.keys(ENEMIES);
 const BOON_TIME = 25, TRAVEL_TIME = 4, REVIVE_TIME = 2.4, BLEED_TIME = 28;
+// cada isla dura este tiempo de supervivencia; luego el Faro despierta al guardián solo (o antes con E)
+const ISLAND_TIME = 140, CHOICE_TIME = 18, GEM_CAP = 220;
 function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 
@@ -36,11 +39,12 @@ export class CoopGame {
         hk, H: HEROES[hk], h: newHero(0, 0), boons: {}, st: heroStats(hk, {}), hp: HEROES[hk].hp, shield: 0, lastHurtT: -9,
         cd: { p: 0, s: 0, u: 0 }, downed: false, dead: false, downT: 0, revive: 0, fenixUsed: false, choices: null, slowT: 0,
         budget: 0, lastUpdate: null, kb: 0,
+        weapons: { [START_WEAPON[hk]]: 1 }, wcd: {}, orbHit: new Map(), auraT: 0, lvl: 1, xp: 0, pend: 0,
         stats: { kills: 0, dmg: 0, downs: 0, revives: 0, boons: 0 },
       };
     });
     this.P = new Map(this.players.map((p) => [p.id, p]));
-    this.enemies = []; this.projs = []; this.zones = []; this.tels = [];
+    this.enemies = []; this.projs = []; this.zones = []; this.tels = []; this.gems = [];
     this.bots = this.players.filter((p) => p.bot).map((p) => new CoopBot(this, p));
     this.island = -1;
     this.nextIsland();
@@ -57,7 +61,7 @@ export class CoopGame {
     this.islandSeed = (this.seed + this.island * 104729) >>> 0;
     this.isl = generateIsland(this.islandSeed, this.island, this.players.length, this.total);
     this.final = this.island === this.total - 1;
-    this.enemies = []; this.projs = []; this.zones = [];
+    this.enemies = []; this.projs = []; this.zones = []; this.gems = [];
     this.phase = 'explore'; this.phaseT = 0; this.islandT = 0;
     this.credits = 2 + this.players.length; this.spawnCd = 4;
     this.guardian = null; this.faroOn = false;
@@ -78,7 +82,7 @@ export class CoopGame {
     if (this.guardian) return;
     const G = this.final ? TITAN : GUARDIANS[(this.islandSeed >> 3) % GUARDIANS.length];
     const base = this.final ? ENEMIES.bruto : ENEMIES[G.base];
-    const hpMul = (1 + (this.players.length - 1) * 0.6) * this.hardMul * Math.pow(1.15, this.island);
+    const hpMul = (1 + (this.players.length - 1) * 0.5) * this.hardMul * Math.pow(1.18, this.island) * 0.75;
     const e = this.spawnEnemy(this.final ? 'bruto' : G.base, this.isl.faro.x + 3, this.isl.faro.z + 3, {
       boss: G.key, name: G.name, scale: G.scale, hp: G.hp * hpMul, dmg: base.dmg * 1.15, speed: base.speed * (this.final ? 0.55 : 0.8), r: base.r * G.scale * 0.8, moves: G.moves, color: G.color,
     });
@@ -94,7 +98,6 @@ export class CoopGame {
     const p = this.P.get(pid);
     if (!p || p.bot || !c || typeof c !== 'object') return;
     if (c.k === 'st') this.applyState(p, c);
-    else if (c.k === 'atk') this.attack(p, c.a, num(c.face, p.h.face), num(c.tx, p.h.x), num(c.tz, p.h.z));
     else if (c.k === 'use') this.use(p);
     else if (c.k === 'boon') this.chooseBoon(p, c.i | 0);
   }
@@ -136,22 +139,150 @@ export class CoopGame {
     };
     const choices = [];
     for (let i = 0; i < 3; i++) { const k = pick(); if (k) choices.push(k); }
-    p.choices = choices; p.choiceT = BOON_TIME;
-    this.notify(p.id, { k: 'boons', c: choices });
+    p.choices = choices.map((k) => 'b:' + k); p.choiceT = BOON_TIME;
+    this.notify(p.id, { k: 'boons', c: p.choices, lvl: 0 });
   }
   chooseBoon(p, i) {
     if (!p.choices) return;
-    const key = p.choices[Math.max(0, Math.min(p.choices.length - 1, i))];
+    const pick = p.choices[Math.max(0, Math.min(p.choices.length - 1, i))];
     p.choices = null;
+    const [t, key] = pick.includes(':') ? pick.split(':') : ['b', pick];
+    if (t === 'w') {
+      if (AUTO[key] && (p.weapons[key] || Object.keys(p.weapons).length < MAX_WEAPONS)) p.weapons[key] = Math.min(MAX_WLVL, (p.weapons[key] || 0) + 1);
+      this.notifyAll({ k: 'boon', s: p.slot, w: key, l: p.weapons[key] });
+      this.afterChoice(p);
+      return;
+    }
     p.boons[key] = (p.boons[key] || 0) + 1; p.stats.boons++;
     const before = p.st.maxHp;
     p.st = heroStats(p.hk, p.boons);
     p.hp = Math.min(p.st.maxHp, p.hp + Math.max(0, p.st.maxHp - before));
     p.h.dashMax = p.st.dashes; p.h.dashes = Math.min(p.h.dashes + (key === 'aliento' ? 1 : 0), p.st.dashes);
     this.notifyAll({ k: 'boon', s: p.slot, b: key });
+    this.afterChoice(p);
+  }
+  // quedan subidas de nivel pendientes: la siguiente tanda
+  afterChoice(p) { if (p.pend > 0 && !p.choices) { p.pend--; this.offerLevel(p); } }
+  offerLevel(p) {
+    const c = levelChoices(this.R, p.weapons, p.boons);
+    if (!c.length) return;
+    p.choices = c; p.choiceT = CHOICE_TIME;
+    this.notify(p.id, { k: 'boons', c, lvl: p.lvl });
+  }
+  addXp(p, v) {
+    p.xp += v;
+    while (p.xp >= xpNeed(p.lvl)) {
+      p.xp -= xpNeed(p.lvl); p.lvl++;
+      this.notifyAll({ k: 'lvl', s: p.slot, l: p.lvl });
+      if (p.choices) p.pend++; else this.offerLevel(p);
+    }
   }
 
-  // ---------------- ataques de los héroes ----------------
+  // ---------------- armas automáticas ----------------
+  nearestEnemy(h, range, exclude) {
+    let best = null, bd = range * range;
+    for (const e of this.enemies) { if (e.dead || e.spawnT > 0 || exclude?.has(e.id)) continue; const dx = e.x - h.x, dz = e.z - h.z, d = dx * dx + dz * dz - (e.r * e.r); if (d < bd) { bd = d; best = e; } }
+    return best;
+  }
+  autoFire(p, dt) {
+    const h = p.h;
+    const crit = () => this.R() < p.st.crit;
+    for (const key of Object.keys(p.weapons)) {
+      const W = weaponAt(key, p.weapons[key], p.st);
+      if (W.kind === 'orbit') {
+        // orbes alrededor: posición determinista (el cliente la dibuja con la misma fórmula)
+        for (let k = 0; k < W.n; k++) {
+          const a = this.time * W.spin + (k / W.n) * Math.PI * 2, ox = h.x + Math.sin(a) * W.radius, oz = h.z + Math.cos(a) * W.radius;
+          for (const e of this.enemies) {
+            if (e.dead || e.spawnT > 0 || Math.hypot(e.x - ox, e.z - oz) > e.r + 0.7) continue;
+            const last = p.orbHit.get(e.id) || -9; if (this.time - last < W.tick) continue;
+            p.orbHit.set(e.id, this.time); const c = crit();
+            this.hurtEnemy(e, W.dmg * (c ? 2 : 1), p, c, (e.x - h.x) * 0.6, (e.z - h.z) * 0.6);
+          }
+        }
+        if (this.tick % 90 === 0) for (const [id, t] of p.orbHit) if (this.time - t > 2) p.orbHit.delete(id);
+        continue;
+      }
+      if (W.kind === 'aura') {
+        p.auraT -= dt; if (p.auraT > 0) continue; p.auraT = W.tick;
+        for (const e of this.enemies) if (!e.dead && e.spawnT <= 0 && Math.hypot(e.x - h.x, e.z - h.z) < W.radius + e.r) { const c = crit(); this.hurtEnemy(e, W.dmg * (c ? 2 : 1), p, c, 0, 0, false); }
+        continue;
+      }
+      p.wcd[key] = (p.wcd[key] || 0) - dt;
+      if (p.wcd[key] > 0) continue;
+      const tgt = this.nearestEnemy(h, W.range + 2);
+      if (!tgt) { p.wcd[key] = 0.15; continue; }
+      p.wcd[key] = W.cd;
+      const dx = tgt.x - h.x, dz = tgt.z - h.z, d = Math.hypot(dx, dz) || 1, face = Math.atan2(dx, dz);
+      const fx = dx / d, fz = dz / d;
+      switch (W.kind) {
+        case 'arc':
+          for (const e of this.enemies) {
+            const ex = e.x - h.x, ez = e.z - h.z, ed = Math.hypot(ex, ez);
+            if (e.dead || ed > W.range + e.r) continue;
+            const ang = Math.acos(Math.max(-1, Math.min(1, (ex * fx + ez * fz) / (ed || 1))));
+            if (ang > W.arc / 2 && ed > e.r + 0.6) continue;
+            const c = crit(); this.hurtEnemy(e, W.dmg * (c ? 2 : 1), p, c, ex / (ed || 1) * W.knock, ez / (ed || 1) * W.knock);
+          }
+          this.notifyAll({ k: 'swing', s: p.slot, a: r2(face), r: r1(W.range) });
+          break;
+        case 'bolt':
+          for (let i = 0; i < W.n; i++) { const a = face + (W.n > 1 ? (i / (W.n - 1) - 0.5) * 0.32 : 0); this.addProj(p, h.x + Math.sin(a) * 0.6, h.z + Math.cos(a) * 0.6, Math.sin(a) * W.speed, Math.cos(a) * W.speed, W.dmg, W.range / W.speed, W.proj, { pierce: W.pierce, homing: W.homing || 0 }); }
+          break;
+        case 'cone': case 'fan': {
+          const n = W.kind === 'cone' ? W.pellets : W.count;
+          for (let i = 0; i < n; i++) { const a = face + (n > 1 ? (i / (n - 1) - 0.5) * W.spread : 0) + (W.kind === 'cone' ? (this.R() - 0.5) * 0.08 : 0); this.addProj(p, h.x, h.z, Math.sin(a) * W.speed, Math.cos(a) * W.speed, W.dmg, W.range / W.speed, W.proj, { pierce: W.pierce || 0, knock: W.knock || 0 }); }
+          break;
+        }
+        case 'gale': this.addProj(p, h.x, h.z, fx * W.speed, fz * W.speed, W.dmg, W.range / W.speed, 'gale', { pierce: 999, r: W.radius || 1.4 }); break;
+        case 'zone': {
+          const zx = tgt.x, zz = tgt.z;
+          this.zones.push({ id: this.nextId++, kind: 'roots', x: zx, z: zz, r: W.radius, t: W.dur, owner: p.id, dmg: W.dmg, slow: W.slow, tick: 0, flat: true });
+          this.notifyAll({ k: 'zone', kind: 'roots', x: r1(zx), z: r1(zz), r: r1(W.radius), t: W.dur });
+          break;
+        }
+        case 'chain': {
+          const hit = new Set([tgt.id]), pts = [[r1(h.x), r1(h.z)], [r1(tgt.x), r1(tgt.z)]];
+          let cur = tgt; { const c = crit(); this.hurtEnemy(tgt, W.dmg * (c ? 2 : 1), p, c, 0, 0, false); }
+          for (let k = 1; k < W.n; k++) { const nx = this.nearestEnemy(cur, 7, hit); if (!nx) break; hit.add(nx.id); const c = crit(); this.hurtEnemy(nx, W.dmg * 0.85 * (c ? 2 : 1), p, c, 0, 0, false); pts.push([r1(nx.x), r1(nx.z)]); cur = nx; }
+          this.notifyAll({ k: 'chain', p: pts });
+          break;
+        }
+        case 'slam': {
+          // sobre el grupo más denso a mano
+          let bx = tgt.x, bz = tgt.z, bn = 0;
+          for (const e of this.enemies) { if (e.dead || Math.hypot(e.x - h.x, e.z - h.z) > 11) continue; let n = 0; for (const o of this.enemies) if (!o.dead && Math.hypot(o.x - e.x, o.z - e.z) < W.radius) n++; if (n > bn) { bn = n; bx = e.x; bz = e.z; } }
+          for (const e of this.enemies) {
+            const ex = e.x - bx, ez = e.z - bz, ed = Math.hypot(ex, ez);
+            if (e.dead || ed > W.radius + e.r) continue;
+            const c = crit(); this.hurtEnemy(e, W.dmg * (1 - 0.35 * ed / W.radius) * (c ? 2 : 1), p, c, ex / (ed || 1) * W.knock, ez / (ed || 1) * W.knock);
+            e.stun = Math.max(e.stun, (W.stun || 0) * (e.boss ? 0.3 : 1));
+          }
+          this.notifyAll({ k: 'slam', x: r1(bx), z: r1(bz), r: r1(W.radius), s: p.slot });
+          break;
+        }
+      }
+    }
+  }
+
+  // éter que sueltan los enemigos: se atrae al acercarse y da experiencia a quien lo recoge
+  dropGem(x, z, v) {
+    if (this.gems.length >= GEM_CAP) { let b = this.gems[0], bd = Infinity; for (const q of this.gems) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } b.v += v; return; }
+    this.gems.push({ id: this.nextId++, x, z, v });
+  }
+  stepGems(dt) {
+    const alive = this.alivePlayers();
+    for (const q of this.gems) {
+      let best = null, bd = Infinity;
+      for (const p of alive) { const d = Math.hypot(p.h.x - q.x, p.h.z - q.z); if (d < p.st.pickup && d < bd) { bd = d; best = p; } }
+      if (!best) continue;
+      if (bd < 0.7) { q.taken = true; this.addXp(best, q.v); continue; }
+      const sp = 16 * dt; q.x += (best.h.x - q.x) / bd * Math.min(sp, bd); q.z += (best.h.z - q.z) / bd * Math.min(sp, bd);
+    }
+    if (this.gems.some((q) => q.taken)) this.gems = this.gems.filter((q) => !q.taken);
+  }
+
+  // (ataques manuales de la primera versión: ya no se usan, se conservan para los bots antiguos)
   attack(p, a, face, tx, tz) {
     if (p.downed || p.dead || this.phase === 'travel' || this.phase === 'boons') return;
     const A = a === 's' ? p.H.secondary : a === 'u' ? p.H.ult : a === 'p' ? p.H.primary : null;
@@ -263,6 +394,7 @@ export class CoopGame {
     e.hp = 0; e.dead = true;
     const killer = p || this.P.get(e.lastBy);
     if (killer) killer.stats.kills++;
+    if (!fell) this.dropGem(e.x, e.z, e.boss ? 25 : (ENEMIES[e.type]?.xp || 1));
     this.notifyAll({ k: 'edie', id: e.id, x: r1(e.x), z: r1(e.z), fell: fell ? 1 : 0, boss: e.boss ? 1 : 0 });
     // racimo: estallido al morir
     const burst = killer?.st.burst;
@@ -324,8 +456,10 @@ export class CoopGame {
     const coef = this.coef();
     const alive = this.alivePlayers();
     if (!alive.length) return;
-    const cap = Math.min(160, 30 + this.players.length * 8);
-    this.credits += dt * (0.32 + 0.2 * this.players.length) * Math.pow(coef, 0.65) * (this.phase === 'guardian' ? 0.6 : 1);
+    // la horda crece con el tiempo de la isla: empieza suave y se vuelve una marea
+    const ramp = Math.min(1, 0.35 + this.islandT / 90);
+    const cap = Math.min(230, Math.round((20 + this.players.length * 9) * (0.6 + ramp)));
+    this.credits += dt * (0.75 + 0.24 * this.players.length) * Math.pow(coef, 0.85) * ramp * (this.phase === 'guardian' ? 0.55 : 1);
     this.spawnCd -= dt;
     const live = this.enemies.filter((e) => !e.dead).length;
     if (this.spawnCd > 0 || live >= cap) return;
@@ -334,7 +468,7 @@ export class CoopGame {
     if (!options.length) return;
     const type = options[Math.floor(this.R() * options.length)];
     const T = ENEMIES[type];
-    const n = Math.max(1, Math.min(8, Math.floor(this.credits / T.cost / (1 + this.R() * 2))));
+    const n = Math.max(1, Math.min(10, Math.floor(this.credits / T.cost / (1 + this.R() * 1.5))));
     const p = alive[Math.floor(this.R() * alive.length)];
     // punto de aparición: borde de la isla, a media distancia del jugador elegido
     let best = null, bd = Infinity;
@@ -344,7 +478,7 @@ export class CoopGame {
       this.spawnEnemy(type, best[0] + Math.cos(a) * rr, best[1] + Math.sin(a) * rr);
     }
     this.credits -= n * T.cost;
-    this.spawnCd = 1.2 + this.R() * 2.5;
+    this.spawnCd = 0.8 + this.R() * 1.4;
     this.notifyAll({ k: 'spawn', x: r1(best[0]), z: r1(best[1]), n });
   }
 
@@ -584,6 +718,12 @@ export class CoopGame {
       p.h.iT = Math.max(0, p.h.iT - dt);
     }
     for (const b of this.bots) b.update(dt);
+    for (const p of this.players) if (!p.gone && !p.dead && !p.downed) this.autoFire(p, dt);
+    this.stepGems(dt);
+    // elecciones de nivel sin contestar: se elige sola la primera (no se para la partida)
+    for (const p of this.players) if (p.choices && (p.choiceT -= dt) <= 0) this.chooseBoon(p, p.bot ? (this.bots.find((b) => b.p === p)?.pickBoon(p.choices) ?? 0) : Math.floor(this.R() * p.choices.length));
+    // el Faro despierta solo al acabarse el tiempo de la isla
+    if (this.phase === 'explore' && this.islandT >= ISLAND_TIME) { this.startGuardian(); this.notifyAll({ k: 'faro', by: -1 }); }
     if (this.phase === 'explore' || this.phase === 'guardian') this.director(dt);
     this.stepEnemies(dt);
     this.stepProjs(dt);
@@ -614,10 +754,12 @@ export class CoopGame {
     return {
       t: 's', time: Math.round(this.time * 1000) / 1000, ph: this.phase, pt: r1(this.phaseT), run: Math.round(this.runT), coef: r2(coef), dn: diffName(coef),
       g: this.guardian ? [this.guardian.id, Math.max(0, Math.round((this.guardian.hp / this.guardian.maxHp) * 1000))] : null,
-      p: this.players.map((p) => [p.slot, r2(p.h.x), r2(p.h.z), r2(p.h.face), Math.round(p.hp), Math.round(p.st.maxHp), Math.round(p.shield), (p.downed ? 1 : 0) | (p.dead ? 2 : 0) | (p.h.iT > 0 ? 4 : 0) | (p.gone ? 8 : 0), Math.round((p.revive / REVIVE_TIME) * 100), p.stats.kills]),
+      p: this.players.map((p) => { const o = p.weapons.orbes ? weaponAt('orbes', p.weapons.orbes, p.st) : null, au = p.weapons.aura ? weaponAt('aura', p.weapons.aura, p.st) : null; return [p.slot, r2(p.h.x), r2(p.h.z), r2(p.h.face), Math.round(p.hp), Math.round(p.st.maxHp), Math.round(p.shield), (p.downed ? 1 : 0) | (p.dead ? 2 : 0) | (p.h.iT > 0 ? 4 : 0) | (p.gone ? 8 : 0), Math.round((p.revive / REVIVE_TIME) * 100), p.stats.kills, p.lvl, o ? o.n : 0, o ? r2(o.radius) : 0, au ? r2(au.radius) : 0]; }),
+      gm: this.gems.map((q) => [q.id, r1(q.x), r1(q.z), q.v > 4 ? 1 : 0]),
+      it: this.phase === 'explore' ? Math.max(0, Math.round(ISLAND_TIME - this.islandT)) : 0,
       e: this.enemies.map((e) => [e.id, e.ti, r1(e.x), r1(e.z), r2(e.face), Math.max(1, Math.round((e.hp / e.maxHp) * 100)), (e.stun > 0 ? 1 : 0) | (e.state ? 2 : 0) | (e.spawnT > 0 ? 4 : 0) | (e.boss ? 8 : 0), e.boss ? e.scale : 1]),
       q: this.projs.map((q) => [q.id, q.kind, r1(q.x), r1(q.z), r1(q.vx), r1(q.vz)]),
-      me: me ? [r2(me.cd.p), r2(me.cd.s), r2(me.cd.u), me.h.dashes, me.h.dashMax] : null,
+      me: me ? [me.lvl, Math.round(me.xp), xpNeed(me.lvl), Object.entries(me.weapons), me.h.dashes, me.h.dashMax, me.pend + (me.choices ? 1 : 0)] : null,
       ev: this.takeEvents(pid),
     };
   }
@@ -625,7 +767,7 @@ export class CoopGame {
   summary() {
     return {
       kind: 'coop', winners: this.winners, result: this.result, island: this.island, total: this.total, time: Math.round(this.runT),
-      players: this.players.map((p) => ({ id: p.id, name: p.name, team: 0, color: p.color, bot: !!p.bot, account: p.account, faction: p.faction, hk: p.hk, stats: { ...p.stats, dmg: Math.round(p.stats.dmg) }, boons: p.boons })),
+      players: this.players.map((p) => ({ id: p.id, name: p.name, team: 0, color: p.color, bot: !!p.bot, account: p.account, faction: p.faction, hk: p.hk, stats: { ...p.stats, dmg: Math.round(p.stats.dmg), lvl: p.lvl }, boons: p.boons, weapons: p.weapons })),
     };
   }
 }

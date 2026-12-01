@@ -125,3 +125,21 @@
 /* el HUD (cartas de mejora incluidas) por encima de las etiquetas de nombre */
 .coop-hud { z-index: 2; }
 .ctags { z-index: 1; }
+
+/* ---- supervivencia: nivel, experiencia, arsenal y elección de nivel sin pausa ---- */
+.ch-xp { display: flex; align-items: center; gap: 8px; min-width: 260px; }
+.ch-xp b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--laton, #e0bd72); background: rgba(10, 13, 30, 0.85); font: 700 15px var(--display); color: #f6dea0; }
+.ch-xp div { flex: 1; height: 10px; border-radius: 5px; background: rgba(0, 0, 0, 0.5); overflow: hidden; box-shadow: inset 0 0 0 1px rgba(111, 240, 230, 0.35); }
+.ch-xp i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2ad0c8, #6ff0e6, #e6fffb); transition: width 0.2s; }
+.ch-xp small { color: #ffd36b; font-size: 12px; white-space: nowrap; }
+.ch-ws { display: flex; gap: 5px; }
+.ch-ws .w { display: grid; place-items: center; width: 44px; height: 48px; border-radius: 4px; background: rgba(10, 13, 30, 0.82); border: 1px solid rgba(224, 189, 114, 0.4); }
+.ch-ws .w i { font-style: normal; font-size: 20px; line-height: 1; color: #f6dea0; }
+.ch-ws .w b { font-size: 9px; letter-spacing: 1px; color: #6ff0e6; line-height: 1; }
+.ch-pick.lvlup { inset: auto 0 150px 0; background: none; pointer-events: none; display: none; }
+.ch-pick.lvlup.on { display: grid; }
+.ch-pick.lvlup h3 { font-size: 20px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8); }
+.ch-pick.lvlup h3 b { display: inline-block; min-width: 22px; padding: 0 5px; border: 1px solid #e0bd72; border-radius: 3px; color: #f6dea0; }
+.ch-pick.lvlup .cards { pointer-events: auto; }
+.ch-pick.lvlup .card { width: 210px; padding: 12px 14px; background: rgba(12, 16, 36, 0.92); }
+.ch-pick .card.wpn { box-shadow: inset 0 3px 0 #6ff0e6; }

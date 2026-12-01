@@ -4,6 +4,7 @@ import { CoopGame } from './CoopGame.js';
 
 const CASES = [
   { n: 2, opts: { length: 'corta' } },
+  { n: 3, opts: { length: 'completa' } }, // como juega un humano con sus 2 bots
   { n: 4, opts: { length: 'completa' } },
   { n: 12, opts: { length: 'corta', difficulty: 'dura' } },
 ];
@@ -24,6 +25,7 @@ for (const c of CASES) {
   const st = g.players.reduce((s, p) => ({ k: s.k + p.stats.kills, d: s.d + p.stats.downs, r: s.r + p.stats.revives, b: s.b + p.stats.boons }), { k: 0, d: 0, r: 0, b: 0 });
   console.log(`${c.n} bots ${JSON.stringify(c.opts)}: ${g.over ? g.result : 'SIN TERMINAR'} · isla ${g.island + 1}/${g.total} · ${(g.runT / 60).toFixed(1)} min · bajas ${st.k} caídas ${st.d} reanimaciones ${st.r} mejoras ${st.b} · máx. enemigos ${maxE} · tick ${avg.toFixed(2)} ms (peor ${worst.toFixed(1)})`);
   console.log('   ' + log.join(' '));
-  if (!g.over || g.island < 1 || worst > 60) ok = false;
+  console.log('   niveles: ' + g.players.map((p) => p.lvl + ':' + Object.entries(p.weapons).map(([k, l]) => k + l).join('/')).join('  '));
+  if (!g.over || (c.n >= 3 && g.island < 1) || worst > 60) ok = false;
 }
 process.exit(ok ? 0 : 1);

@@ -6,6 +6,7 @@
 import { HULLS } from '../../../shared/race/boat.js';
 import { WEAPONS } from '../../../shared/duel/weapons.js';
 import { HEROES, ENEMIES, BOONS } from '../../../shared/coop/defs.js';
+import { AUTO, START_WEAPON } from '../../../shared/coop/arsenal.js';
 
 const K = (k) => `<span class="kbd">${k}</span>`;
 const RARE = ['Común', 'Rara', 'Legendaria'];
@@ -55,21 +56,26 @@ export function gameSections(kind) {
   ];
   if (kind === 'coop') return [
     ['Más allá de los Faros', `<h3>Más allá de los Faros</h3>
-      <p>Pasados los Faros, las islas no tienen nombre: nadie ha vuelto para ponérselo. Vuestra expedición cruza una cadena de ellas. En cada isla:</p>
-      <ol><li>Explorad: los <b>altares</b> dan una mejora a quien los use (${K('E')}).</li><li>Encontrad el <b>Faro roto</b> y encendedlo (${K('E')}): despierta a su <b>guardián</b>.</li><li>Venced al guardián y <b>cada uno elige una mejora</b> (1 de 3).</li><li>Cruzad el abismo a la siguiente isla.</li></ol>
-      <p>En la última, el <b>Ojo del Abismo</b>, espera el <b>Titán Errante</b>. Ojo con el reloj: <b>la amenaza crece con el tiempo</b> (Calma → Brisa → … → TITÁNICO). Si alguien cae, <b>quedaos a su lado</b> y se levanta; solo se pierde si caéis todos.</p>`],
-    ['Héroes', `<h3>Héroes</h3><p>Tu facción elige tu héroe.</p>
-      ${Object.values(HEROES).map((h) => `<h4 style="color:${h.color}">${h.title}</h4><p>${h.desc}</p><ul><li><b>Clic · ${h.primary.name}</b></li><li><b>Clic derecho · ${h.secondary.name}</b> (recarga ${h.secondary.cd} s)</li><li><b>${K('Q')} · ${h.ult.name}</b> (recarga ${h.ult.cd} s)</li></ul>`).join('')}
+      <p>Pasados los Faros, las islas no tienen nombre: nadie ha vuelto para ponérselo. Vuestra expedición cruza una cadena de ellas y <b>la horda no para de crecer</b>.</p>
+      <ol><li><b>Sobrevivid</b>: tus armas <b>disparan solas</b> al enemigo más cercano. Tú solo te mueves y esquivas.</li>
+      <li>Recoge el <b>éter</b> que sueltan las criaturas: al subir de nivel <b>eliges 1 de 3</b> (${K('1')} ${K('2')} ${K('3')}) sin que se pare la partida: un arma nueva, subir una que ya tienes o un pasivo.</li>
+      <li>Cuando se acaba el tiempo de la isla, el <b>Faro despierta a su guardián</b> (o enciéndelo antes con ${K('E')} si os veis fuertes). Los <b>altares</b> (${K('E')}) dan una mejora extra.</li>
+      <li>Venced al guardián: <b>cada uno elige una mejora</b> y cruzáis a la siguiente isla.</li></ol>
+      <p>En la última, el <b>Ojo del Abismo</b>, espera el <b>Titán Errante</b>. Si alguien cae, <b>quedaos a su lado</b> y se levanta; solo se pierde si caéis todos. Hasta 6 armas y nivel 5 en cada una: haced una combinación rota.</p>`],
+    ['Héroes', `<h3>Héroes</h3><p>Tu facción elige tu héroe y su arma de salida.</p>
+      ${Object.values(HEROES).map((h) => `<h4 style="color:${h.color}">${h.title}</h4><p>${h.desc} Empieza con <b>${AUTO[START_WEAPON[h.key]].name}</b>.</p>`).join('')}
       <p>Todos esquivan con ${K('Espacio')}: un impulso con un instante de invulnerabilidad.</p>`],
+    ['Arsenal', `<h3>Arsenal</h3><p>Disparan solas. Cada nivel (hasta 5) da más daño y menos recarga; los niveles 3 y 5 añaden un proyectil.</p><table class="tbl"><tr><th></th><th>Arma</th><th>Qué hace</th></tr>
+      ${Object.values(AUTO).map((a) => `<tr><td>${a.icon}</td><td>${a.name}</td><td>${a.desc}</td></tr>`).join('')}</table>`],
     ['Criaturas', `<h3>Criaturas de las islas</h3><table class="tbl"><tr><th>Criatura</th><th>Cómo se comporta</th></tr>
       ${Object.values(ENEMIES).map((e) => `<tr><td style="color:${e.color}">${e.name}</td><td>${{ chase: 'Te persigue y golpea.', fly: 'Rápido y frágil; vuela sobre los obstáculos.', bomb: 'Se acerca y estalla: ¡apártate del círculo!', kite: 'Mantiene la distancia y dispara.', charge: 'Embiste en línea recta tras avisar.' }[e.ai]}</td></tr>`).join('')}</table>
       <p>Los golpes fuertes se <b>anuncian en el suelo</b> (círculos y franjas rojas o violetas): sal de ahí o esquiva. Lo que cae fuera de la isla, no vuelve.</p>`],
-    ['Mejoras', `<h3>Mejoras</h3><p>Se acumulan: coger dos veces la misma suma su efecto.</p><table class="tbl"><tr><th></th><th>Mejora</th><th>Efecto</th><th>Rareza</th></tr>
+    ['Pasivos', `<h3>Pasivos y mejoras</h3><p>Se acumulan: coger dos veces el mismo suma su efecto.</p><table class="tbl"><tr><th></th><th>Mejora</th><th>Efecto</th><th>Rareza</th></tr>
       ${BOONS.map((b) => `<tr><td>${b.icon}</td><td>${b.name}</td><td>${b.desc}</td><td>${RARE[b.rare]}</td></tr>`).join('')}</table>`],
     ['Controles', `<h3>Controles</h3><table class="tbl">
-      <tr><td>${K('W')}${K('A')}${K('S')}${K('D')}</td><td>Moverse</td></tr><tr><td>Ratón</td><td>Apuntar</td></tr><tr><td>Clic (mantén)</td><td>Ataque principal</td></tr><tr><td>Clic derecho</td><td>Habilidad</td></tr>
-      <tr><td>${K('Espacio')}</td><td>Esquivar</td></tr><tr><td>${K('Q')}</td><td>Definitiva</td></tr><tr><td>${K('E')}</td><td>Encender el Faro / usar altar</td></tr><tr><td>${K('1')} ${K('2')} ${K('3')}</td><td>Elegir mejora</td></tr><tr><td>Rueda</td><td>Zoom</td></tr></table>
-      <p>En el móvil: stick izquierdo para moverte, stick derecho para apuntar y atacar.</p>`],
+      <tr><td>${K('W')}${K('A')}${K('S')}${K('D')}</td><td>Moverse</td></tr><tr><td>${K('Espacio')}</td><td>Esquivar</td></tr><tr><td>${K('1')} ${K('2')} ${K('3')}</td><td>Elegir mejora al subir de nivel</td></tr>
+      <tr><td>${K('E')}</td><td>Altar / encender ya el Faro</td></tr><tr><td>Rueda</td><td>Zoom</td></tr><tr><td>${K('Esc')}</td><td>Pausa (suelta el ratón) · en la pausa ${K('Q')} abandona</td></tr></table>
+      <p>En el móvil: stick izquierdo para moverte; botones para esquivar, usar y elegir mejora.</p>`],
   ];
   return null;
 }
