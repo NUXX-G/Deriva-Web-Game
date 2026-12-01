@@ -19,6 +19,22 @@ export const SAILS = [{ key: 'latina', name: 'Vela latina' }, { key: 'cuadra', n
 export const TRAILS = ['#6ff0e6', '#ffd36b', '#ff6b5e', '#b46fe0', '#9be36f', '#ffffff', '#ff9ad1', '#6fb6ff'];
 export const BOAT_COLORS = ['#e8433a', '#3a8ee8', '#35c46a', '#f0a82a', '#a35be8', '#2ad0c8', '#f06ab4', '#e8e2cf', '#ff7a1a', '#2448c8', '#a6e22e', '#8e1f3a', '#4a4f5c', '#ffd84a', '#7a5634', '#1b1f2a'];
 
+// Astillero: mejoras que se compran con doblones ganados en las carreras. Pequeñas a propósito
+// (3 niveles, como mucho +6 % de punta): se notan, pero no rompen el multijugador.
+export const UPGRADES = [
+  { key: 'uv', name: 'Velas de seda', stat: 'top', per: 0.02, desc: '+2 % de velocidad punta por nivel.' },
+  { key: 'uq', name: 'Quilla de latón', stat: 'accel', per: 0.04, desc: '+4 % de aceleración por nivel.' },
+  { key: 'ut', name: 'Timón fino', stat: 'turn', per: 0.03, desc: '+3 % de giro por nivel.' },
+  { key: 'ub', name: 'Caldera de éter', stat: 'boostMul', per: 0.1, desc: '+10 % de carga de turbo por nivel.' },
+];
+export const UP_MAX = 3, UP_COST = [150, 380, 800];
+// casco + mejoras (niveles recortados a 0..3)
+export function hullStats(hull, look = {}) {
+  const H = { ...(HULLS[hull] || HULLS[0]), boostMul: HULLS[hull]?.boostMul || 1 };
+  for (const u of UPGRADES) { const lv = Math.max(0, Math.min(UP_MAX, look?.[u.key] | 0)); H[u.stat] *= 1 + u.per * lv; }
+  return H;
+}
+
 export const PHYS = {
   drag: 0.22, brake: 46, reverse: 14, airGravity: 34, hover: 0.55,
   edgeSoft: 2.2,        // margen con "corriente de rebote" antes de caer
@@ -37,7 +53,7 @@ const _f = {};
 // inp: { thr: 0..1, brk: 0..1, steer: -1..1, drift: bool, turbo: bool }
 // env: { slipstream: bool } · devuelve eventos: 'fall', 'land', 'pad', 'ramp'
 export function stepBoat(b, inp, t, dt, env = {}) {
-  const H = HULLS[b.hull] || HULLS[0];
+  const H = b.H || HULLS[b.hull] || HULLS[0];
   const ev = [];
   const fr = frameAt(t, b.s, _f);
   if (b.falling > 0) {
@@ -115,7 +131,7 @@ export function stepBoat(b, inp, t, dt, env = {}) {
     const tier = b.dCharge > 3.3 ? 3 : b.dCharge > 2.0 ? 2 : b.dCharge > 0.9 ? 1 : 0;
     if (tier > b.tier) { b.tier = tier; ev.push('tier'); }
     b.dPts += dt * (ang * 57.3) * Math.max(0, fwd) * 0.5;
-    b.boost = Math.min(1, b.boost + 0.18 * sp * dt);
+    b.boost = Math.min(1, b.boost + 0.18 * sp * dt * (H.boostMul || 1));
     b.vs *= Math.exp(-0.05 * dt); b.vl *= Math.exp(-0.05 * dt); // el derrape apenas frena
     const end = !inp.drift || fwd < 12 || b.air;
     if (end) {

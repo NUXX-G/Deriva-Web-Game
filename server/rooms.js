@@ -115,7 +115,9 @@ export function handle(client, m) {
       // aspecto (p. ej. el velero en La Corriente): números pequeños, nada más
       if (m.look && typeof m.look === 'object') {
         const look = {};
-        for (const k of Object.keys(m.look).slice(0, 8)) if (/^[a-z0-9]{1,8}$/i.test(k) && Number.isInteger(m.look[k]) && m.look[k] >= 0 && m.look[k] < 64) look[k] = m.look[k];
+        for (const k of Object.keys(m.look).slice(0, 12)) if (/^[a-z0-9]{1,8}$/i.test(k) && Number.isInteger(m.look[k]) && m.look[k] >= 0 && m.look[k] < 64) look[k] = m.look[k];
+        // dibujo de la vela: 48×48 píxeles, un dígito hexadecimal por píxel (índice de color)
+        if (typeof m.look.pt === 'string' && m.look.pt.length === 2304 && /^[0-9a-f]+$/.test(m.look.pt)) look.pt = m.look.pt;
         s.look = look;
       }
       if (!s.bot) s.ready = false;

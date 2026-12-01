@@ -7,7 +7,7 @@
 // =====================================================================
 import { GAMES } from '../../shared/games.js';
 import { generateTrack, TRACKS, frameAt, wrapS, dS } from '../../shared/race/track.js';
-import { HULLS, PHYS, RACE_DT, newBoat, stepBoat, shouldRespawn, respawn, collide } from '../../shared/race/boat.js';
+import { HULLS, PHYS, RACE_DT, newBoat, stepBoat, shouldRespawn, respawn, collide, hullStats, UPGRADES } from '../../shared/race/boat.js';
 import { ITEMS, ITEM, rollItem, SPIN_T, SHIELD_T, INK_T, BOX_RESPAWN } from '../../shared/race/items.js';
 
 const COUNTDOWN = 4.5;
@@ -49,11 +49,13 @@ export class RaceGame {
       const b = newBoat(s, side * Math.min(5, t.W[Math.floor(s)] / 4) + (row % 2 ? 1 : -1) * 0.8, hull);
       return {
         id: p.id, name: p.name, color: p.color, team: i, bot: p.bot || null, account: p.account || null, faction: p.faction,
-        look: { hull, sail: p.look?.sail ?? Math.floor(Math.random() * 3), c1: p.look?.c1 ?? (p.color % 16), c2: p.look?.c2 ?? ((p.color + 7) % 16), tr: p.look?.tr ?? (i % 8) },
+        look: { hull, sail: p.look?.sail ?? Math.floor(Math.random() * 3), c1: p.look?.c1 ?? (p.color % 16), c2: p.look?.c2 ?? ((p.color + 7) % 16), tr: p.look?.tr ?? (i % 8), ...Object.fromEntries(UPGRADES.map((u) => [u.key, Math.max(0, Math.min(3, p.look?.[u.key] | 0))])), ...(p.look?.pt ? { pt: p.look.pt } : {}) },
         b, prog: -dS(t, s, 0) * -1, lastS: s, lap: 0, finished: false, finishT: 0, place: i + 1, eliminated: false,
         stats: { kills: 0, place: 0, best: 0, lapT: 0, hits: 0 }, lapStart: 0, lastUpdate: 0, slot: i, item: -1, shieldT: 0, spinT: 0,
       };
     });
+    // estadísticas efectivas (casco + mejoras del astillero) para la física y el anti-trampas
+    for (const p of this.players) p.b.H = hullStats(p.b.hull, p.look);
     // progreso inicial negativo (estamos detrás de la línea)
     for (const p of this.players) p.prog = dS(t, 0, p.b.s);
     this.P = new Map(this.players.map((p) => [p.id, p]));
@@ -87,7 +89,7 @@ export class RaceGame {
     const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
     const t = this.track;
     const s = wrapS(t, num(c.s, p.b.s));
-    const H = HULLS[p.b.hull] || HULLS[0];
+    const H = p.b.H || HULLS[p.b.hull] || HULLS[0];
     // presupuesto de distancia: se recarga con el tiempo real a la velocidad máxima posible
     // (turbo + mini-turbo + placa) y cada avance lo gasta. Sin márgenes fijos por mensaje.
     const vmax = H.top * PHYS.turboTop * 1.25 + PHYS.padBoost;
@@ -122,7 +124,7 @@ export class RaceGame {
     if (lap > p.lap) {
       const lt = this.time - p.lapStart;
       // una vuelta más rápida de lo físicamente posible no cuenta
-      const H = HULLS[p.b.hull] || HULLS[0];
+      const H = p.b.H || HULLS[p.b.hull] || HULLS[0];
       const minLap = t.L / (H.top * PHYS.turboTop * 1.25 + PHYS.padBoost);
       if (lt < minLap) { p.prog = p.lap * t.L + t.L - 1; return; }
       p.lap = lap;
@@ -395,7 +397,7 @@ class RaceBot {
     let steer = (want - b.yaw) * 2.4 * k.react - b.vl * 0.02;
     steer = Math.max(-1, Math.min(1, steer));
     // velocidad segura según la curva
-    const H = HULLS[b.hull] || HULLS[0];
+    const H = b.H || HULLS[b.hull] || HULLS[0];
     // en curva, el giro máximo del timón limita la velocidad: v = giro / curvatura
     const vsafe = Math.min(H.top * k.top * 1.4, (0.62 + 0.25 * k.drift) * H.turn / Math.max(0.0005, Math.abs(kmax)));
     const top = H.top * k.top;

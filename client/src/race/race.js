@@ -5,13 +5,14 @@
 // =====================================================================
 import * as THREE from 'three';
 import { generateTrack, frameAt, wrapS, dS } from '../../../shared/race/track.js';
-import { HULLS, PHYS, RACE_DT, TRAILS, newBoat, stepBoat, shouldRespawn, respawn, collide } from '../../../shared/race/boat.js';
+import { HULLS, PHYS, RACE_DT, TRAILS, newBoat, stepBoat, shouldRespawn, respawn, collide, hullStats } from '../../../shared/race/boat.js';
 import { GAMES } from '../../../shared/games.js';
 import { PLAYER_COLORS } from '../../../shared/defs.js';
 import { TrackView } from './trackview.js';
 import { SkidMarks, TIER_COLORS } from './driftfx.js';
 import { applyThemeLight } from './themes.js';
-import { boatGeometry, boatMaterial } from './boatmodel.js';
+import { boatGeometry, boatMaterial, sailDecal } from './boatmodel.js';
+import { addDoblones } from './garage.js';
 import { settings } from '../game/scene.js';
 import { sfx, audioOut } from '../game/audio.js';
 import { GameLock, activePad, isTouchDevice, pauseMenu } from '../game/lock.js';
@@ -57,6 +58,7 @@ export class RaceClient {
     this.boats = init.players.map((p) => {
       const mesh = new THREE.Mesh(boatGeometry(p.look), boatMaterial());
       mesh.castShadow = q >= 1;
+      const decal = sailDecal(p.look); if (decal) mesh.add(decal);
       this.root.add(mesh);
       const color = PLAYER_COLORS[p.color]?.hex || '#ffffff';
       const trail = makeTrail(TRAILS[(p.look?.tr ?? 0) % TRAILS.length]);
@@ -70,6 +72,7 @@ export class RaceClient {
     this.me = this.boats.find((b) => b.me);
     const hull = this.me?.look?.hull ?? 0;
     this.b = newBoat(this.me ? this.me.st.s : 0, this.me ? this.me.st.l : 0, hull);
+    this.b.H = hullStats(hull, this.me?.look); // casco + mejoras del astillero
     this.b.lastCp = 0;
     this.phase = 0; this.countdown = init.countdown || 4;
     this.acc = 0; this.sendT = 0; this.time = 0;
@@ -752,6 +755,11 @@ export class RaceClient {
   // ---------------- final ----------------
   showEnd(sum) {
     this.ended = true;
+    // doblones del astillero: por puesto, estilo de derrape y objetos que acertaste
+    const mine = sum.players.find((p) => p.id === this.init.you);
+    let reward = 0;
+    if (mine) { const n = sum.players.length; reward = 30 + Math.max(0, n - mine.stats.place) * 25 + Math.round((mine.stats.style || 0) / 150) + (mine.stats.hits || 0) * 15 + (mine.stats.place === 1 ? 80 : 0); addDoblones(reward); }
+    this.reward = reward;
     this.lock?.release(); this.menu?.remove(); this.menu = null;
     const rows = [...sum.players].sort((a, b) => a.stats.place - b.stats.place);
     const me = rows.find((p) => p.id === this.init.you);
@@ -759,7 +767,7 @@ export class RaceClient {
     el.className = 'end';
     el.innerHTML = `<div class="card glass race-end">
       <h2 class="${me && me.stats.place === 1 ? 'win' : ''}">${me ? ord(me.stats.place) + ' PUESTO' : 'FIN'}</h2>
-      <p class="why">${esc(sum.track)} · ${esc(this.mode.name)}</p>
+      <p class="why">${esc(sum.track)} · ${esc(this.mode.name)}${this.reward ? ` · <b style="color:#ffd36b">+${this.reward} doblones</b> para el astillero` : ''}</p>
       <table class="score" style="position:static;transform:none;min-width:0;padding:0"><tr><th>#</th><th>Piloto</th><th>Tiempo</th><th>Mejor vuelta</th><th>Estilo</th><th>Embestidas</th></tr>
       ${rows.map((p) => `<tr class="${p.id === this.init.you ? 'me' : ''}"><td>${p.stats.place}</td><td><span class="dot" style="background:${PLAYER_COLORS[p.color]?.hex}"></span>${esc(p.name)}${p.bot ? ' <small>bot</small>' : ''}</td><td>${p.stats.time != null ? fmt(p.stats.time) : p.eliminated ? 'Eliminado' : 'No terminó'}</td><td>${p.stats.best ? fmt(p.stats.best) : '--'}</td><td>${(p.stats.style || 0).toLocaleString('es-ES')}</td><td>${p.stats.kills}</td></tr>`).join('')}</table>
       <div style="display:flex;gap:10px;margin-top:20px"><button class="btn primary" id="e-lobby">Volver a la sala</button></div></div>`;

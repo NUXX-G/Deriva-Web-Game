@@ -155,6 +155,41 @@ export function boatGeometry(look) {
   return g;
 }
 
+// ---------- vela pintada: 48×48 píxeles con la paleta de colores de los barcos (0 = transparente) ----------
+export const PAINT_N = 48;
+export function paintCanvas(pt, scale = 1) {
+  const c = document.createElement('canvas'); c.width = c.height = PAINT_N * scale;
+  const x = c.getContext('2d');
+  if (pt && pt.length === PAINT_N * PAINT_N) for (let i = 0; i < pt.length; i++) {
+    const v = parseInt(pt[i], 16); if (!v) continue;
+    x.fillStyle = BOAT_COLORS[v - 1] || '#fff'; x.fillRect((i % PAINT_N) * scale, Math.floor(i / PAINT_N) * scale, scale, scale);
+  }
+  return c;
+}
+const decalCache = new Map();
+// malla con el dibujo encima de la vela (misma forma y curvatura), o null si no hay dibujo
+export function sailDecal(look) {
+  if (!look?.pt || look.pt.length !== PAINT_N * PAINT_N) return null;
+  const hullN = look.hull | 0, sk = look.sail | 0;
+  const deckY = hullN === 1 ? 1.05 : hullN === 2 ? 0.7 : 0.78, mastH = hullN === 1 ? 4.6 : 4.0;
+  const key = hullN + ':' + sk;
+  let geo = decalCache.get(key);
+  if (!geo) {
+    geo = sailGeo(sk, mastH - 0.4);
+    // las uv de ShapeGeometry son las coordenadas de la forma: normalizarlas a 0..1
+    const uv = geo.attributes.uv; let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (let i = 0; i < uv.count; i++) { a = Math.min(a, uv.getX(i)); b = Math.max(b, uv.getX(i)); c = Math.min(c, uv.getY(i)); d = Math.max(d, uv.getY(i)); }
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - a) / (b - a || 1), (uv.getY(i) - c) / (d - c || 1));
+    tr(geo, { x: 0.4, y: deckY - 0.1, ry: sk === 1 ? Math.PI / 2 : 0 });
+    decalCache.set(key, geo);
+  }
+  const tex = new THREE.CanvasTexture(paintCanvas(look.pt));
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = false;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'sailDecal';
+  return mesh;
+}
+
 // material con brillo por vértice (atributo glow) para que el motor y la quilla destaquen con el bloom
 let MAT = null;
 export function boatMaterial() {
