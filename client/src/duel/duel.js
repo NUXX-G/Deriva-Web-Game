@@ -907,7 +907,7 @@ export class DuelClient {
     if (s.bloom && sv.bloom) [s.bloom.strength, s.bloom.threshold, s.bloom.radius] = sv.bloom;
     s.renderer.toneMappingExposure = sv.exposure;
     s.puffs.visible = true;
-    s.setLook(false);
+    s.setLook(false); s.setGrade?.();
   }
 }
 

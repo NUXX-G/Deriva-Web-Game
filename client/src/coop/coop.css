@@ -121,3 +121,7 @@
   .ch-boons { display: none; }
 }
 .coop-end h2.win { color: var(--laton); }
+
+/* el HUD (cartas de mejora incluidas) por encima de las etiquetas de nombre */
+.coop-hud { z-index: 2; }
+.ctags { z-index: 1; }

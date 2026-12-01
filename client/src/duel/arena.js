@@ -16,18 +16,18 @@ import { weaponGeometry, propMaterial } from './models.js';
 export const DUEL_THEMES = {
   forja: {
     idx: 0, pal: ['#7a8a4a', '#5a4a44', '#9a4f38', '#c9944a', '#5b6070', '#4b5163', '#6e4a2e', '#ffb347', '#3d4250', '#ff7a2a'],
-    sky: ['#2e2a5e', '#f08a5a', '#ffd29a'], fog: '#e8a27c', near: 85, far: 320, sun: '#ffc08a', sunI: 3.6, sunOff: [-60, 45, 30], hemi: ['#ffe2c4', '#5a3a36', 1.25],
+    sky: ['#2e2a5e', '#f08a5a', '#ffd29a'], fog: '#e8a27c', near: 85, far: 320, sun: '#ffc08a', sunI: 3.3, sunOff: [-60, 45, 30], hemi: ['#ffe2c4', '#4a2a36', 0.95],
     clouds: ['#ffd6b0', '#7a5068'], crystal: '#ff8a3a', grass: '#6f7f3e', motes: '#ffb347',
   },
   espesura: {
-    idx: 1, pal: ['#5fae45', '#5a4632', '#8a6a44', '#c9a46a', '#9a7a4a', '#4a5a3a', '#5a3e28', '#c07bff', '#4f7e3c', '#9be36f'],
-    sky: ['#2a6f8f', '#d6eca0', '#fff3c4'], fog: '#d4e6ae', near: 90, far: 340, sun: '#fff2c0', sunI: 3.4, sunOff: [-40, 60, 40], hemi: ['#f0ffd8', '#4a5636', 1.45],
+    idx: 1, pal: ['#4f9a3c', '#5a4632', '#8a6a44', '#c9a46a', '#9a7a4a', '#4a5a3a', '#5a3e28', '#c07bff', '#4f7e3c', '#9be36f'],
+    sky: ['#2a6f8f', '#d6eca0', '#fff3c4'], fog: '#d4e6ae', near: 90, far: 340, sun: '#fff2c0', sunI: 2.9, sunOff: [-40, 60, 40], hemi: ['#e0f4c8', '#3a3a3a', 0.95],
     clouds: ['#f4f7d8', '#7d9a78'], crystal: '#c07bff', grass: '#4f9e3c', motes: '#d6f57a',
   },
   alados: {
-    idx: 2, pal: ['#8fcf6a', '#b0aa9e', '#ece9e0', '#e3bb5a', '#d9d3c4', '#c9c3b2', '#b89a70', '#9fd8ff', '#5a7fb0', '#9fd8ff'],
-    sky: ['#1d55c0', '#acd8ff', '#f0f8ff'], fog: '#d2e6f8', near: 110, far: 420, sun: '#fffaf0', sunI: 3.6, sunOff: [-30, 80, 20], hemi: ['#eef5ff', '#7f86a3', 1.45],
-    clouds: ['#ffffff', '#9fb4d6'], crystal: '#9fd8ff', grass: '#7fc25a', motes: '#ffffff',
+    idx: 2, pal: ['#6fae4c', '#b0aa9e', '#ece9e0', '#e3bb5a', '#d9d3c4', '#c9c3b2', '#b89a70', '#9fd8ff', '#5a7fb0', '#9fd8ff'],
+    sky: ['#1d55c0', '#acd8ff', '#f0f8ff'], fog: '#d2e6f8', near: 110, far: 420, sun: '#fffaf0', sunI: 2.9, sunOff: [-45, 55, 25], hemi: ['#cfe2ff', '#5a5f80', 0.9],
+    clouds: ['#ffffff', '#9fb4d6'], crystal: '#9fd8ff', grass: '#5f9e42', motes: '#ffffff',
   },
 };
 
@@ -184,6 +184,7 @@ export class ArenaView {
     const tufts = [];
     const blocked = (x, z, y) => map.solids.some((s) => s.b[4] > y + 0.05 && s.b[1] <= y + 0.05 && x > s.b[0] - 0.2 && x < s.b[3] + 0.2 && z > s.b[2] - 0.2 && z < s.b[5] + 0.2);
     const tuftGeo = new THREE.ConeGeometry(0.035, 0.17, 3); tuftGeo.translate(0, 0.085, 0);
+    { const nn = tuftGeo.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0); } // se iluminan como el suelo
     for (const i of map.islands) {
       const n = Math.floor(i.w * i.d * (quality >= 1 ? 1.6 : 0.6));
       for (let k = 0; k < n; k++) {
@@ -243,7 +244,12 @@ export class ArenaView {
     // ---- plataformas: anillos y arco de trayectoria ----
     this.padRings = [];
     const ringGeo = new THREE.TorusGeometry(0.75, 0.07, 6, 24); ringGeo.rotateX(Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({ color: T.pal[7], toneMapped: false, transparent: true, opacity: 0.9 });
+    // se desvanecen al tenerlos encima: al aparecer junto a una plataforma tapaban media pantalla
+    const ringMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uCol: { value: new THREE.Color(T.pal[7]) } },
+      vertexShader: 'varying float vD; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 uCol; varying float vD; void main(){ gl_FragColor = vec4(uCol * 1.2, 0.9 * smoothstep(1.6, 5.0, vD)); }',
+    });
     this.disposables.push(ringGeo, ringMat);
     const arcPts = [];
     for (const p of map.pads) {
@@ -263,7 +269,7 @@ export class ArenaView {
       this.arcMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         uniforms: { uTime: { value: 0 }, uCol: { value: new THREE.Color(T.pal[7]) } },
-        vertexShader: 'attribute float aT; uniform float uTime; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(aT * 9.0 - uTime * 6.0), 4.0); gl_PointSize = 0.22 * 600.0 / -mv.z; gl_Position = projectionMatrix * mv; }',
+        vertexShader: 'attribute float aT; uniform float uTime; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vA = (0.35 + 0.65 * pow(0.5 + 0.5 * sin(aT * 9.0 - uTime * 6.0), 4.0)) * smoothstep(1.5, 5.0, -mv.z); gl_PointSize = min(40.0, 0.22 * 600.0 / -mv.z); gl_Position = projectionMatrix * mv; }',
         fragmentShader: 'uniform vec3 uCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(uCol * 1.5, (1.0 - d * 2.0) * vA * 0.7); }',
       });
       const pts = new THREE.Points(g, this.arcMat); pts.frustumCulled = false; this.group.add(pts); this.disposables.push(g, this.arcMat);
@@ -356,4 +362,6 @@ export function applyDuelLight(theme, stage) {
   stage.sun.color.set(T.sun); stage.sun.intensity = T.sunI;
   stage.sunOffset.set(...T.sunOff);
   stage.hemi.color.set(T.hemi[0]); stage.hemi.groundColor.set(T.hemi[1]); stage.hemi.intensity = T.hemi[2];
+  // en primera persona: viñeta más floja (no tapar los flancos) y algo más de contraste para leer siluetas
+  stage.setGrade?.({ contrast: 1.1, sat: 1.08, vig: 0.22, split: 0.1, grain: 0.02 });
 }

@@ -745,7 +745,7 @@ export class RaceClient {
     s.sun.color.copy(this.saved.sunCol); s.sunOffset.copy(this.saved.sunOff); s.hemi.groundColor.copy(this.saved.hemiG); s.hemi.color.set('#d7e4ff');
     if (s.bloom && this.saved.bloom) [s.bloom.strength, s.bloom.threshold, s.bloom.radius] = this.saved.bloom;
     s.renderer.toneMappingExposure = this.saved.exposure;
-    s.setLook(false);
+    s.setLook(false); s.setGrade?.();
   }
 }
 

@@ -155,3 +155,18 @@
 }
 
 .duel-end h2.win { color: var(--laton); }
+
+/* capas: el HUD (y su panel de pausa) siempre por encima de las etiquetas de nombre */
+.duel-hud { z-index: 2; }
+.dtags { z-index: 1; }
+/* pausa / «haz clic para jugar» como cartel de desafío de los Islotes */
+.dh-lock { background: radial-gradient(ellipse at center, rgba(8, 10, 24, 0.55), rgba(8, 10, 24, 0.82)); }
+.dh-lock > div { position: relative; border-radius: 3px; border: 1px solid rgba(224, 189, 114, 0.35); padding: 26px 32px 22px;
+  background: var(--escuadras), linear-gradient(180deg, rgba(36, 20, 22, 0.96), rgba(16, 12, 22, 0.97)); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); text-shadow: none; }
+.dh-lock > div::before { content: 'Cartel de desafío'; position: absolute; top: -13px; left: 50%; transform: translateX(-50%) rotate(-2deg); font: 16px var(--carta-sc); color: #ff8a7a; background: #1b1016; border: 2px solid #ff6b5e; padding: 0 10px; border-radius: 2px; white-space: nowrap; }
+.dh-lock h3 { font: 400 46px/1 var(--carta-sc); letter-spacing: 0.06em; text-transform: none; color: #ffd9c9; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), 0 0 24px rgba(255, 107, 94, 0.35); }
+.dh-lock p { font: italic 19px var(--carta); color: #f3e4c0; margin: 6px 0 16px; }
+.dh-lock .keys { border-top: 1px dashed rgba(224, 189, 114, 0.25); border-bottom: 1px dashed rgba(224, 189, 114, 0.25); padding: 12px 0; }
+.dh-lock .keys b { color: var(--laton); font-weight: 700; }
+.dh-lock label { color: var(--nube-2); }
+.dh-lock #d-leave { margin-top: 12px; }
