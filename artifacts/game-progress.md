@@ -61,8 +61,8 @@ El jugador **se mueve y dispara** para **ser el último en pie** mientras **el a
 
 ## Pendiente
 - Validar la sensación de Duelo y Expedición con jugadores reales (la máquina de pruebas tiene el navegador ocluido: rAF ~1 fps, WebSocket frenado).
-- Equilibrio de facciones de Imperios (matriz de duelos de bots en curso).
+- (hecho, 9aa9537) Equilibrio de facciones de Imperios: obrero alado al 80 %, fusilero +40 % a voladores, dirigible antiaéreo, bot que no acumula recursos.
 
 ## Defectos conocidos
-- Equilibrio de facciones en Imperios: la Forja pierde en duelos de bots en Escaramuza.
+- (resuelto) Equilibrio de facciones en Imperios.
 - (resuelto) avisos de consola toNonIndexed, THREE.Clock y PCFSoftShadowMap.
