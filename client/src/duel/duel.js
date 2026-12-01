@@ -211,7 +211,14 @@ export class DuelClient {
     const vol = this.$('d-vol'); vol.value = settings.volume;
     vol.oninput = () => { settings.volume = +vol.value; settings.save(); };
     for (const k of [sens, fov, vol]) k.onclick = (e) => e.stopPropagation();
-    this.$('d-leave').onclick = (e) => { e.stopPropagation(); if (confirm('¿Abandonar la partida? Caerás y no volverás en esta partida.')) this.net.send({ t: 'leaveRoom' }); };
+    // confirmación en dos pulsaciones, sin diálogo nativo del navegador
+    const leaveBtn = this.$('d-leave');
+    leaveBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (leaveBtn.dataset.armed) { this.net.send({ t: 'leaveRoom' }); return; }
+      leaveBtn.dataset.armed = '1'; leaveBtn.textContent = '¿Seguro? Pulsa otra vez: no volverás a esta partida';
+      clearTimeout(this._lv); this._lv = setTimeout(() => { delete leaveBtn.dataset.armed; leaveBtn.textContent = 'Abandonar la partida'; }, 3000);
+    };
     this.$('d-lock').onclick = () => this.lock();
     this.renderScore();
   }
@@ -251,7 +258,16 @@ export class DuelClient {
   lock() {
     if (this.touch) return;
     const c = this.stage.renderer.domElement;
-    try { const r = c.requestPointerLock?.({ unadjustedMovement: true }); r?.catch?.(() => c.requestPointerLock()); } catch { c.requestPointerLock?.(); }
+    const plain = () => { try { c.requestPointerLock?.()?.catch?.(() => this.lockFailed()); } catch { this.lockFailed(); } };
+    // unadjustedMovement (ratón crudo) no existe en todos los navegadores: si falla, se pide el normal
+    try { const r = c.requestPointerLock?.({ unadjustedMovement: true }); if (r?.catch) r.catch(plain); } catch { plain(); }
+  }
+  // el navegador rechaza capturar el ratón (p. ej. Chrome durante ~1 s tras pulsar Esc): decirlo en vez de no hacer nada
+  lockFailed() {
+    const p = this.$?.('d-lock')?.querySelector('p');
+    if (!p) return;
+    p.textContent = 'El navegador no ha soltado aún el ratón: espera un segundo y vuelve a hacer clic';
+    clearTimeout(this._lf); this._lf = setTimeout(() => (p.textContent = 'Haz clic para jugar'), 2500);
   }
   get locked() { return document.pointerLockElement === this.stage.renderer.domElement || this.touch; }
 

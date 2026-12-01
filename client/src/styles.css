@@ -23,7 +23,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--abismo
 body { user-select: none; -webkit-user-select: none; }
 #view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-#ui > * { pointer-events: auto; }
+/* :where() deja la especificidad a cero: las capas que se declaran pointer-events:none (HUDs y
+   etiquetas de los juegos) ganan, y no tapan los clics del panel de debajo. */
+:where(#ui) > * { pointer-events: auto; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--eter); outline-offset: 2px; }
 a { color: var(--eter); }
