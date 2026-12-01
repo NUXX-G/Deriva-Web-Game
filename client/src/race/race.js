@@ -10,6 +10,7 @@ import { GAMES } from '../../../shared/games.js';
 import { PLAYER_COLORS } from '../../../shared/defs.js';
 import { TrackView } from './trackview.js';
 import { SkidMarks, TIER_COLORS } from './driftfx.js';
+import { applyThemeLight } from './themes.js';
 import { boatGeometry, boatMaterial } from './boatmodel.js';
 import { settings } from '../game/scene.js';
 import { sfx, audioOut } from '../game/audio.js';
@@ -41,14 +42,8 @@ export class RaceClient {
       top: sky.top.value.clone(), low: sky.low.value.clone(), sunCol: stage.sun.color.clone(), sunOff: stage.sunOffset.clone(), hemiG: stage.hemi.groundColor.clone(),
       bloom: stage.bloom ? [stage.bloom.strength, stage.bloom.threshold, stage.bloom.radius] : null, exposure: stage.renderer.toneMappingExposure,
     };
-    // luz de atardecer: cielo cálido, niebla del color del horizonte y sol bajo
-    sky.top.value.set('#2a3f8f'); sky.mid.value.set('#e9b59a'); sky.low.value.set('#f7d8bd');
-    stage.scene.fog.color.set('#d9a99a');
-    stage.scene.fog.near = 320; stage.scene.fog.far = 1700;
-    cu.uCol.value.set('#fde4d2'); cu.uShade.value.set('#8a7fb4'); cu.uFar.value.set('#d9a99a');
-    stage.sun.color.set('#ffd2a6'); stage.sun.intensity = 3.0;
-    stage.sunOffset.set(-140, 70, 90);
-    stage.hemi.color.set('#cdd9ff'); stage.hemi.groundColor.set('#6a4a5e'); stage.hemi.intensity = 1.1;
+    // luz propia de cada circuito (atardecer, ocaso de forja, bosque dorado, mediodía en las cumbres)
+    applyThemeLight(t.key, stage);
     if (stage.bloom) { stage.bloom.strength = 0.6; stage.bloom.threshold = 0.9; stage.bloom.radius = 0.55; }
     stage.renderer.toneMappingExposure = 1.0;
     stage.camera.far = 3000; stage.camera.near = 0.3;
@@ -159,7 +154,24 @@ export class RaceClient {
     window.addEventListener('blur', this.h.blur);
   }
 
+  // piloto automático de pruebas (solo en desarrollo: __deriva.game.autopilot = true)
+  autoInput() {
+    const b = this.b, t = this.track;
+    const look = 18 + Math.max(0, b.vs) * 0.9;
+    let ksum = 0, kmax = 0;
+    for (let d = 6; d < look; d += 4) { const k = frameAt(t, b.s + d).k; ksum += k; if (Math.abs(k) > Math.abs(kmax)) kmax = k; }
+    const want = Math.atan2(-b.l * 0.5, look) + frameAt(t, b.s + look * 0.5).k * look * 0.55;
+    let steer = Math.max(-1, Math.min(1, (want - b.yaw) * 2.4 - b.vl * 0.02));
+    if (!this.ad && Math.abs(kmax) > 0.0035 && b.vs > 30) this.ad = true;
+    if (this.ad && (Math.abs(kmax) < 0.002 || (b.drifting && Math.sign(ksum) !== b.ddir))) this.ad = false;
+    if (this.ad && !b.drifting) steer = Math.sign(ksum || 1);
+    if (b.drifting) steer = b.ddir * Math.max(-1, Math.min(1, (steer * b.ddir - 0.5) / 0.55));
+    this.steer = steer;
+    return { thr: 1, brk: 0, steer, drift: !!this.ad, turbo: b.boost > 0.5 && Math.abs(kmax) < 0.002 };
+  }
+
   readInput(dt) {
+    if (this.autopilot && import.meta.env?.DEV) return this.autoInput();
     const k = this.keys;
     let thr = k.has('w') || k.has('arrowup') ? 1 : 0;
     let brk = k.has('s') || k.has('arrowdown') ? 1 : 0;

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frameAt } from '../../../shared/race/track.js';
 import { treeGeo } from '../game/models.js';
+import { buildTheme } from './themes.js';
 
 const STEP = 2; // metros por anillo de la malla
 
@@ -74,6 +75,7 @@ export class TrackView {
     this.buildCrystals();
     this.buildIslands();
     this.buildLandmarks();
+    this.theme = buildTheme(track.key, this.group, track);
   }
 
   // ---------------- cinta ----------------
@@ -350,6 +352,7 @@ export class TrackView {
   update(dt, myS) {
     this.time += dt;
     this.ribbonMat.uniforms.uTime.value = this.time;
+    this.theme?.update(this.time);
     if (this.fallMat) this.fallMat.uniforms.uTime.value = this.time;
     if (this.padMat) this.padMat.opacity = 0.65 + Math.sin(this.time * 10) * 0.3;
     if (this.lamp) this.lamp.rotation.y += dt * 0.6;
@@ -397,7 +400,7 @@ function islandGeo(v) {
   }
   rock.computeVertexNormals();
   parts.push(col(rock, v === 1 ? '#6b5a4e' : '#5d5466'));
-  const crys = new THREE.OctahedronGeometry(0.12, 0).toNonIndexed();
+  const crys = new THREE.OctahedronGeometry(0.12, 0);
   crys.scale(1, 2.4, 1); crys.translate(0.35, -1.0, 0.2);
   parts.push(col(crys, '#6ff0e6'));
   const g = mergeGeometries(parts, false);

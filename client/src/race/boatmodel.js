@@ -65,7 +65,7 @@ function sailGeo(kind, h) {
     p.setZ(i, Math.sin(u * Math.PI) * (0.55 + 0.25 * Math.sin(v * Math.PI)) * (kind === 1 ? 0.7 : 1));
   }
   // más subdivisión para que la curva sea suave
-  const g2 = g.toNonIndexed();
+  const g2 = g.index ? g.toNonIndexed() : g;
   g2.computeVertexNormals();
   return g2;
 }

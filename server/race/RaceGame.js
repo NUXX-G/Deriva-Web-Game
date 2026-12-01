@@ -67,8 +67,12 @@ export class RaceGame {
     if (!p || p.bot || !c || typeof c !== 'object') return;
     if (c.k === 'st') this.applyState(p, c);
     else if (c.k === 'fell') {
+      // solo cuenta si el servidor vio a los dos barcos juntos hace poco y la víctima está cayendo
       const by = this.P.get(c.by);
-      if (by && by !== p && this.time - (p.lastFellT || -9) > 1.5) { p.lastFellT = this.time; this.takedown(by, p); }
+      const met = by && p.near?.get(by.id);
+      if (by && by !== p && met !== undefined && this.time - met < 3.5 && (p.b.falling || p.b.h < -2) && this.time - (p.lastFellT || -9) > 1.5) {
+        p.lastFellT = this.time; this.takedown(by, p);
+      }
     }
   }
 
@@ -77,15 +81,19 @@ export class RaceGame {
     const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
     const t = this.track;
     const s = wrapS(t, num(c.s, p.b.s));
-    const dt = Math.max(0.03, this.time - (p.lastUpdate || this.time - 0.05));
-    p.lastUpdate = this.time;
     const H = HULLS[p.b.hull] || HULLS[0];
-    const maxD = H.top * PHYS.turboTop * 1.25 * dt + PHYS.padBoost * 0.5 + 6;
+    // presupuesto de distancia: se recarga con el tiempo real a la velocidad máxima posible
+    // (turbo + mini-turbo + placa) y cada avance lo gasta. Sin márgenes fijos por mensaje.
+    const vmax = H.top * PHYS.turboTop * 1.25 + PHYS.padBoost;
+    const now = this.time;
+    p.budget = Math.min(vmax * 1.0, (p.budget ?? vmax * 0.3) + vmax * Math.max(0, now - (p.lastUpdate ?? now)));
+    p.lastUpdate = now;
     let ds = dS(t, p.b.s, s);
     // un salto atrás grande solo vale si es para reaparecer en un arco de control
-    const isRespawn = ds < -maxD && t.checkpoints.some((cp) => Math.abs(dS(t, cp, s)) < 2);
-    if (ds > maxD) ds = maxD; // demasiado rápido: se recorta
-    else if (ds < -maxD && !isRespawn) ds = -maxD;
+    const isRespawn = ds < -20 && t.checkpoints.some((cp) => Math.abs(dS(t, cp, s)) < 2);
+    if (ds > p.budget) ds = p.budget; // más rápido de lo posible: se recorta
+    else if (ds < -vmax && !isRespawn) ds = -vmax;
+    if (ds > 0) p.budget -= ds;
     p.b.s = wrapS(t, p.b.s + ds);
     p.b.l = Math.max(-80, Math.min(80, num(c.l)));
     p.b.h = Math.max(-60, Math.min(80, num(c.h)));
@@ -106,8 +114,12 @@ export class RaceGame {
     p.prog += ds;
     const lap = Math.floor(p.prog / t.L);
     if (lap > p.lap) {
-      p.lap = lap;
       const lt = this.time - p.lapStart;
+      // una vuelta más rápida de lo físicamente posible no cuenta
+      const H = HULLS[p.b.hull] || HULLS[0];
+      const minLap = t.L / (H.top * PHYS.turboTop * 1.25 + PHYS.padBoost);
+      if (lt < minLap) { p.prog = p.lap * t.L + t.L - 1; return; }
+      p.lap = lap;
       if (p.lap >= 1) { p.stats.lapT = lt; if (!p.stats.best || lt < p.stats.best) p.stats.best = lt; }
       p.lapStart = this.time;
       if (p.lap >= this.laps) this.finish(p);
@@ -148,6 +160,16 @@ export class RaceGame {
       this.phaseT -= dt;
       if (this.phaseT <= 0) { this.phase = 'race'; for (const p of this.players) p.lapStart = this.time; }
       return;
+    }
+    // registro de cercanía (para validar las embestidas que reportan los clientes)
+    if (this.tick % 3 === 0) {
+      for (const a of this.players) {
+        if (a.finished || a.eliminated) continue;
+        for (const q of this.players) {
+          if (q === a || q.finished || q.eliminated) continue;
+          if (Math.abs(dS(t, a.b.s, q.b.s)) < 8 && Math.abs(a.b.l - q.b.l) < 5) (a.near ||= new Map()).set(q.id, this.time);
+        }
+      }
     }
     // bots: misma física que los clientes, en pasos de 1/60
     for (const bot of this.bots) bot.update(dt);

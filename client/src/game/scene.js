@@ -30,11 +30,10 @@ export class Stage {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = q >= 1;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog('#9fb4e6', 120, 420);
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 1200);
-    this.clock = new THREE.Clock();
 
     // ---- luces ----
     this.hemi = new THREE.HemisphereLight('#d7e4ff', '#5b4a6e', 1.25);
