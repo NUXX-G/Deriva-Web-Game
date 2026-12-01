@@ -193,7 +193,9 @@ export class DuelClient {
         <div class="keys"><span><b>WASD</b> moverse</span><span><b>Espacio</b> saltar (mantén para encadenar)</span><span><b>Ctrl / C</b> agacharse · a la carrera, deslizar</span>
         <span><b>Mayús</b> propulsor de éter</span><span><b>Clic</b> disparar</span><span><b>F / clic der.</b> patada</span><span><b>Q</b> lanzar el arma</span><span><b>E</b> cambiar de arma</span><span><b>Tab</b> marcador</span></div>
         <label>Sensibilidad <input type="range" min="0.2" max="3" step="0.05" id="d-sens"></label>
-        <label>Campo de visión <input type="range" min="80" max="120" step="1" id="d-fov"></label></div></div>
+        <label>Campo de visión <input type="range" min="80" max="120" step="1" id="d-fov"></label>
+        <label>Volumen <input type="range" min="0" max="1" step="0.05" id="d-vol"></label>
+        <button class="btn ghost small" id="d-leave">Abandonar la partida</button></div></div>
       <div class="dh-board" id="d-board"></div>`;
     this.ui.appendChild(el);
     this.hud = el;
@@ -206,7 +208,10 @@ export class DuelClient {
     sens.value = this.sens; fov.value = this.baseFov;
     sens.oninput = () => { this.sens = +sens.value; localStorage.setItem(SENS_KEY, this.sens); };
     fov.oninput = () => { this.baseFov = +fov.value; localStorage.setItem(FOV_KEY, this.baseFov); };
-    for (const k of [sens, fov]) k.onclick = (e) => e.stopPropagation();
+    const vol = this.$('d-vol'); vol.value = settings.volume;
+    vol.oninput = () => { settings.volume = +vol.value; settings.save(); };
+    for (const k of [sens, fov, vol]) k.onclick = (e) => e.stopPropagation();
+    this.$('d-leave').onclick = (e) => { e.stopPropagation(); if (confirm('¿Abandonar la partida? Caerás y no volverás en esta partida.')) this.net.send({ t: 'leaveRoom' }); };
     this.$('d-lock').onclick = () => this.lock();
     this.renderScore();
   }

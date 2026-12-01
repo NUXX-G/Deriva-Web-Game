@@ -292,6 +292,7 @@ export class CoopClient {
       down: (e) => {
         if (e.target?.tagName === 'INPUT') return;
         const k = e.key.toLowerCase(); this.keys.add(k);
+        if (k === 'escape') { this.toggleMenu(); return; }
         if (k === 'e') this.net.send({ t: 'cmd', c: { k: 'use' } });
         if (k === 'q') this.attack('u');
         if (this.choosing && ['1', '2', '3'].includes(k)) this.pick(+k - 1);
@@ -699,7 +700,20 @@ export class CoopClient {
 
   onChat(m) { this.feed(`<b style="color:${PLAYER_COLORS[m.color]?.hex || '#fff'}">${esc(m.from)}:</b> ${esc(m.text)}`); }
   toast(t, ok) { this._toast(t, ok); }
-  toggleMenu() {}
+  toggleMenu() {
+    if (this.menu) { this.menu.remove(); this.menu = null; return; }
+    const m = document.createElement('div');
+    m.className = 'modal-bg';
+    m.innerHTML = `<div class="pause glass"><h3>Pausa</h3>
+      <label>Volumen <input type="range" min="0" max="1" step="0.05" value="${settings.volume}" id="cm-vol"></label>
+      <p style="color:var(--nube-3);font-size:13px;margin:0">La expedición sigue mientras tanto: tus compañeros cuentan contigo.</p>
+      <button class="btn" id="cm-back">Seguir (Esc)</button>
+      <button class="btn ghost" id="cm-leave">Abandonar la expedición</button></div>`;
+    this.ui.appendChild(m); this.menu = m;
+    m.querySelector('#cm-vol').oninput = (e) => { settings.volume = +e.target.value; settings.save(); };
+    m.querySelector('#cm-back').onclick = () => this.toggleMenu();
+    m.querySelector('#cm-leave').onclick = () => this.net.send({ t: 'leaveRoom' });
+  }
 
   showEnd(sum) {
     this.ended = true;
@@ -721,7 +735,7 @@ export class CoopClient {
     removeEventListener('mousemove', H.move); removeEventListener('mousedown', H.mdown); removeEventListener('mouseup', H.mup);
     removeEventListener('contextmenu', H.ctx); removeEventListener('wheel', H.wheel);
     if (H.ts) { removeEventListener('touchstart', H.ts); removeEventListener('touchmove', H.tm); removeEventListener('touchend', H.te); removeEventListener('touchcancel', H.te); }
-    this.hud.remove(); this.tags.remove();
+    this.hud.remove(); this.tags.remove(); this.menu?.remove();
     this.fx.dispose();
     this.stage.scene.remove(this.root);
     this.root.traverse((o) => { if (o.isMesh && o.material?.dispose && o.material !== this.propMat) o.material.dispose(); });

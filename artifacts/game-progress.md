@@ -16,6 +16,17 @@
 - [x] La Corriente v1: drift de 3 niveles con mini-turbo, temas por circuito, controles táctiles, anti-trampas (c802edd, 3346446, 8311e3b).
 - [x] Arreglo: salas no-RTS fallaban en cada snapshot (clearFx) y no cerraban; prueba de integración server/roomtest.js en CI (702b3c0).
 
+## Expedición v1 (hecho, c32d95d)
+- shared/coop: defs.js (3 héroes, 5 criaturas, 4 guardianes + Titán, 15 mejoras, curva de dificultad), island.js (islas por armónicos, 5 biomas, movimiento de héroes).
+- server/coop: CoopGame (director, IA de criaturas, guardianes con avisos, caídas/reanimación, mejoras 1 de 3, travesía), CoopBot (reaniman, esquivan avisos y proyectiles, exploran, encienden el Faro sin humanos).
+- client/src/coop: coop.js (isométrico, predicción, HUD de grupo, cartas de mejora, números de daño, táctil), models.js, coop.css.
+- Equilibrio medido con bots: 4 bots llegaron al Titán (isla 5) en una pasada; normalmente caen en la isla 2-3 (los bots esquivan peor que un humano).
+
+## Portal y personalidad (hecho, 515cd99)
+- Carta del Archipiélago (client/src/ui/atlas.js): portulano SVG con lugares por juego, ficha y notas del cartógrafo; versión móvil.
+- Sellos y citas por menú; manuales por juego (client/src/ui/gamehelp.js).
+- README de plataforma reescrito (faca15b).
+
 ## Duelo v1 (hecho)
 - shared/duel: map.js (3 arquetipos × 3 temas, plataformas validadas con la física real), move.js (Quake/Source), weapons.js (8 armas).
 - server/duel: DuelGame (rondas/equipos/caos, lag-comp, proyectiles, patadas, tormenta), DuelBot + nav.js (A*, anticipación de bordes).
@@ -49,11 +60,9 @@ El jugador **se mueve y dispara** para **ser el último en pie** mientras **el a
 - Resultados: columna "Estilo". Bots derrapan con el mismo sistema.
 
 ## Pendiente
-- Expedición (roguelike coop) con bots.
-- Duelo (FPS arena tipo STRAFTAT) con bots.
-- Personalidad del portal y menús (atlas del archipiélago), lore ampliado.
-- README final.
+- Validar la sensación de Duelo y Expedición con jugadores reales (la máquina de pruebas tiene el navegador ocluido: rAF ~1 fps, WebSocket frenado).
+- Equilibrio de facciones de Imperios (matriz de duelos de bots en curso).
 
 ## Defectos conocidos
 - Equilibrio de facciones en Imperios: la Forja pierde en duelos de bots en Escaramuza.
-- Aviso de consola "toNonIndexed already non-indexed" en La Corriente (cosmético).
+- (resuelto) avisos de consola toNonIndexed, THREE.Clock y PCFSoftShadowMap.
