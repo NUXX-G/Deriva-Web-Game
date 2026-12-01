@@ -304,7 +304,7 @@ function startGame(r) {
           if (!cache) { cache = new Map(); r.caches.set(s.id, cache); }
           send(s.client, g.snapshotFor(s.id, cache, all));
         }
-        g.clearFx();
+        g.clearFx?.();
       }
       if (g.over) { finish(r); return; }
     }

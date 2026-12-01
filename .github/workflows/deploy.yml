@@ -28,6 +28,8 @@ jobs:
         run: node server/simtest.js 4 3 rapida
       - name: Simulación de humo de La Corriente (6 bots en cada circuito)
         run: node server/race/simrace.js
+      - name: Prueba de integración de salas (WebSocket, partida completa con bots)
+        run: node server/roomtest.js
       - name: Comprobar que el servidor arranca
         run: |
           PORT=3999 IP=127.0.0.1 node server/index.js &
