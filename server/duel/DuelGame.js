@@ -184,7 +184,8 @@ export class DuelGame {
     if (rc > 0) {
       const RC_MAX = MV.WALLJUMPS * ((MV.WALLJUMP * MV.WALLJUMP) / (2 * MV.G) + 0.3) + MV.MANTLE + 0.6;
       const reach = MV.HALF + 0.3;
-      const wall = this.map.boxes.some((b) => m.x + reach > b[0] && m.x - reach < b[3] && m.z + reach > b[2] && m.z - reach < b[5] && b[4] > m.y - 0.3 && b[1] < m.y + 2.4);
+      // a un lado (el centro fuera de su planta) y por encima de los pies: el suelo no cuenta como pared
+      const wall = this.map.boxes.some((b) => m.x + reach > b[0] && m.x - reach < b[3] && m.z + reach > b[2] && m.z - reach < b[5] && !(m.x > b[0] && m.x < b[3] && m.z > b[2] && m.z < b[5]) && b[4] > m.y + 0.3 && b[1] < m.y + 2.4);
       if (wall) { const add = Math.min(rc, RC_MAX - (p.airCredit || 0)); if (add > 0) { p.airCredit = (p.airCredit || 0) + add; p.riseBonus = (p.riseBonus || 0) + add; } }
     }
     let ok = freeAt(this.map, x, y + 0.03, z, h - 0.06); // no se puede estar dentro de una caja

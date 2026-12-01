@@ -18,4 +18,11 @@ for (let t = 0; t < 600; t++) {
 }
 const gained = top - wall[1];
 console.log(`tramposo: altura ganada ${gained.toFixed(2)} m (máx. legítimo ~${(1.9 + MV.WALLJUMPS * ((MV.WALLJUMP ** 2) / (2 * MV.G) + 0.3) + MV.MANTLE + 0.6).toFixed(1)} m)`);
-process.exit(gained < 8 ? 0 : 1);
+// 2) en campo abierto (sin pared al lado) declarar altura no debe servir de nada
+const open = g.map.islands[0];
+let y2 = open.top; const ox = open.cx, oz = open.cz;
+Object.assign(p.m, { x: ox, y: y2, z: oz }); p.rise = 0; p.riseBonus = 0; p.airCredit = 0; p.budget = 5; p.lastUpdate = g.time;
+let top2 = y2;
+for (let t = 0; t < 300; t++) { g.time += 1 / 30; y2 += 0.25; g.applyState(p, { k: 'st', x: ox, y: y2, z: oz, vx: 0, vy: 7, vz: 0, yaw: 0, pitch: 0, f: 0, rc: 4 }); top2 = Math.max(top2, p.m.y); }
+console.log(`tramposo en campo abierto: altura ganada ${(top2 - open.top).toFixed(2)} m (máx. legítimo de un salto ~1,9 m)`);
+process.exit(gained < 8 && top2 - open.top < 2.2 ? 0 : 1);
