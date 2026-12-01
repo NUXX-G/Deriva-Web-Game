@@ -278,6 +278,7 @@ export class DuelClient {
         if (e.target?.tagName === 'INPUT') return;
         const k = e.key.toLowerCase();
         if (k === 'tab') { e.preventDefault(); this.showBoard(true); return; }
+        if (k === 'enter' && this.alive === false) { this.net.send({ t: 'cmd', c: { k: 'skip' } }); return; }
         if (k === 'escape') return;
         this.keys.add(k);
         if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.keys.add('ctrl');
@@ -404,8 +405,8 @@ export class DuelClient {
     this.net.send({ t: 'cmd', c: { k: 'fire', w: W.id, o: o.map((v) => +v.toFixed(3)), d: d.map((v) => +v.toFixed(4)), vt: +this.renderTime().toFixed(3), seq: this.seq } });
     sfx('w' + W.id, 0.02);
     // efectos locales: retroceso, fogonazo y trazadoras al punto de impacto previsto
-    this.camKick += W.recoil || 0.05;
-    if (W.auto) this.pitch = Math.min(1.55, this.pitch + (W.recoil || 0.02) * 0.35);
+    // el retroceso va sobre todo al arma (viewmodel); la cámara solo da un toque que vuelve solo
+    this.camKick += Math.min(0.025, (W.recoil || 0.05) * 0.18);
     this.recoilT = 0.12;
     this.flashSprite.visible = true; this.flashSprite.rotation.z = Math.random() * 6; this.flashT = 0.05;
     this.flashSprite.material.color.set(W.color);
@@ -421,7 +422,7 @@ export class DuelClient {
         else if (i < 5) this.fx.tracers.add(mz, _v, W.color, W.pellets ? 0.018 : 0.03, 0.1);
         if (hit.wall) this.fx.impact(hit.p, hit.n, W.color);
       }
-      if (W.rail) this.shake += 0.15;
+      if (W.rail) this.shake += 0.06;
     } else {
       this.throwT = 0; // proyectil: lo dibuja el servidor
     }
@@ -560,7 +561,7 @@ export class DuelClient {
       }
       case 'hurt': {
         this.hp = e.hp;
-        this.shake += Math.min(0.5, e.d / 60);
+        this.shake += Math.min(0.25, e.d / 120);
         const v = this.$('d-vig'); v.classList.remove('on'); void v.offsetWidth; v.classList.add('on');
         if (e.storm) v.classList.add('storm'); else v.classList.remove('storm');
         if (!e.storm) sfx('hurt', 0.08);
@@ -621,6 +622,7 @@ export class DuelClient {
         break;
       }
       case 'left': { const p = this.bySlot.get(e.s); if (p) { p.alive = false; p.fig.visible = false; this.feed(`${this.name(p)} <em>ha abandonado</em>`); } break; }
+      case 'botsonly': this.banner('Solo quedan bots', 'Se reparten la ronda en 3 s · <b>Intro</b> para pasar ya', 3000, 'storm'); break;
       case 'storm': this.storm = true; this.hud.classList.add('storm'); this.banner('Tormenta de éter', 'El cielo quema: acabad ya', 2200, 'storm'); sfx('storm'); break;
       case 'resp': {
         const p = this.bySlot.get(e.s);
@@ -757,7 +759,7 @@ export class DuelClient {
       cam.rotation.y = this.yaw + (Math.random() - 0.5) * tr * 0.08;
       cam.rotation.x = this.pitch + this.camKick + (Math.random() - 0.5) * tr * 0.08;
       cam.rotation.z = this.camRollK;
-      const fov = this.baseFov + Math.min(14, Math.max(0, sp - MV.RUN) * 0.9) + this.fovPunch;
+      const fov = this.baseFov + Math.min(6, Math.max(0, sp - MV.RUN) * 0.4) + this.fovPunch * 0.6;
       // el FOV de Three es vertical: convertimos el horizontal elegido a 16:9
       const vf = 2 * Math.atan(Math.tan((fov * Math.PI / 180) / 2) / (16 / 9)) * 180 / Math.PI;
       if (Math.abs(cam.fov - vf) > 0.05) { cam.fov = THREE.MathUtils.lerp(cam.fov, vf, Math.min(1, dt * 10)); cam.updateProjectionMatrix(); }

@@ -38,8 +38,15 @@ export class DuelBot {
     this.target = null; this.seenT = 0; this.reactT = 0;
     this.aimYaw = this.p.m.yaw; this.aimPitch = 0;
     this.strafeDir = this.R() < 0.5 ? -1 : 1; this.strafeT = 0;
-    this.stuckT = 0; this.lastPos = [0, 0, 0];
+    this.stuckT = 0; this.lastPos = [0, 0, 0]; this.wander = null; this.idleT = 0;
     this.jumpHold = 0; this.think = this.R() * 0.2; this.inp = { f: 0, s: 0 };
+  }
+
+  pickWander() {
+    const ns = this.nav.nodes;
+    if (!ns.length) return;
+    const n = ns[Math.floor(this.R() * ns.length)];
+    this.wander = [n.x, n.y, n.z]; this.path = null; this.replan = 0; this.idleT = 0;
   }
 
   update(dt) {
@@ -90,6 +97,8 @@ export class DuelBot {
     // tormenta: al centro del mapa
     if (g.storm && !this.visible) goal = goal || [0, 0, 0];
 
+    // sin nada que hacer (o con un objetivo inalcanzable): pasear por el mapa hasta topar con alguien
+    if (!goal && !(this.target && this.visible) && this.wander) goal = this.wander;
     // ---- ruta ----
     this.replan -= dt;
     if (goal && (this.replan <= 0 || !this.path)) {
@@ -97,6 +106,7 @@ export class DuelBot {
       const from = this.nav.near(m.x, m.y, m.z, 2.5), to = this.nav.near(goal[0], goal[1], goal[2], 4);
       this.path = findPath(this.nav, from, to, 2.5);
       this.pi = this.path && this.path.length > 1 ? 1 : 0;
+      if (!this.path && goal !== this.wander) this.pickWander();
     }
 
     let mvx = 0, mvz = 0, jump = false, crouch = false, dash = false;
@@ -151,6 +161,9 @@ export class DuelBot {
     if (jump && !plannedDrop && !ground(m.x + (m.vx + mvx * 3) * 0.7, m.z + (m.vz + mvz * 3) * 0.7)) jump = false;
     if (dash && !ground(m.x + (m.vx + mvx * 11) * 0.6, m.z + (m.vz + mvz * 11) * 0.6)) dash = false;
 
+    // quieto sin pelear más de un segundo: a otra parte del mapa
+    if (!combat && ml < 0.01) { this.idleT = (this.idleT || 0) + dt; if (this.idleT > 1) this.pickWander(); } else this.idleT = 0;
+    if (this.wander && Math.hypot(this.wander[0] - m.x, this.wander[2] - m.z) < 2) this.wander = null;
     // atascado: saltar o cambiar de ruta
     if (g.tick % 30 === 0) {
       const moved = Math.hypot(m.x - this.lastPos[0], m.z - this.lastPos[2]);

@@ -36,6 +36,14 @@ export function freeAt(map, x, y, z, h) {
   return true;
 }
 
+// ¿hay apoyo bajo los pies? Mira toda la planta (no solo el centro): en una escalera el centro
+// queda sobre el escalón de abajo mientras los pies ya pisan el de arriba
+export function supportAt(map, x, y, z, below = 0.35) {
+  const r = MV.HALF - 0.02;
+  for (const b of map.boxes) if (x + r > b[0] && x - r < b[3] && z + r > b[2] && z - r < b[5] && b[4] <= y + 0.1 && b[4] >= y - below) return true;
+  return false;
+}
+
 // mueve por ejes y resuelve choques. Devuelve flags de contacto
 function moveAxis(map, m, axis, d, h, ev) {
   if (!d) return;
@@ -148,10 +156,14 @@ export function stepMover(map, m, inp, dt = MV.DT) {
   moveAxis(map, m, 2, m.vz * dt, h, ev);
   moveAxis(map, m, 1, m.vy * dt, h, ev);
   // pegarse al suelo al bajar escalones pequeños
+  // (al caja MÁS ALTA bajo los pies: antes cogía la primera de la lista —el suelo del islote—
+  // y tras subir un escalón te volvía a hundir dentro de él; el servidor te devolvía abajo)
   if (!m.ground && wasGround && !jumped && m.vy <= 0) {
+    let best = null;
     for (const b of map.boxes) {
-      if (m.x + MV.HALF > b[0] && m.x - MV.HALF < b[3] && m.z + MV.HALF > b[2] && m.z - MV.HALF < b[5] && b[4] <= m.y && m.y - b[4] < MV.STEP) { m.y = b[4]; m.ground = true; m.groundBox = b; m.vy = 0; break; }
+      if (m.x + MV.HALF > b[0] && m.x - MV.HALF < b[3] && m.z + MV.HALF > b[2] && m.z - MV.HALF < b[5] && b[4] <= m.y + 1e-3 && m.y - b[4] < MV.STEP && (!best || b[4] > best[4])) best = b;
     }
+    if (best) { m.y = best[4]; m.ground = true; m.groundBox = best; m.vy = 0; }
   }
   if (m.ground) { m.airT = 0; } else m.airT += dt;
 

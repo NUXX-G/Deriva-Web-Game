@@ -30,6 +30,7 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
   const N = Math.max(2, Math.min(20, nPlayers));
   const grow = Math.sqrt(N / 2); // el mapa crece con la gente: 1 (2 jug.) → 3,2 (20 jug.)
   const solids = [], pads = [], islands = [], props = [];
+  let stairN = 0; // cada tramo de escalera lleva su id (para las pruebas y los bots)
   const box = (x0, y0, z0, x1, y1, z1, mat, extra) => { const s = { b: [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)], mat, ...extra }; solids.push(s); return s; };
 
   // ---------- islotes ----------
@@ -106,11 +107,12 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
         const [hx, hz] = dy > 0 ? [bx, bz] : [ax, az];
         const steps = Math.ceil(Math.abs(dy) / 0.45);
         const ux = horiz ? Math.sign(hx - mx) : 0, uz = horiz ? 0 : Math.sign(hz - mz);
+        const sid = ++stairN;
         for (let k = 0; k < steps; k++) {
           const sy = y + (k + 1) * (Math.abs(dy) / steps);
           const cx = hx - ux * (steps - k) * 0.7, cz = hz - uz * (steps - k) * 0.7;
-          if (horiz) box(cx - 0.35, y - 0.45, mz - w / 2, cx + 0.35, sy, mz + w / 2, M.WOOD);
-          else box(mx - w / 2, y - 0.45, cz - 0.35, mx + w / 2, sy, cz + 0.35, M.WOOD);
+          if (horiz) box(cx - 0.35, y - 0.45, mz - w / 2, cx + 0.35, sy, mz + w / 2, M.WOOD, { stair: sid });
+          else box(mx - w / 2, y - 0.45, cz - 0.35, mx + w / 2, sy, cz + 0.35, M.WOOD, { stair: sid });
         }
       }
       // barandillas bajas (no cubren del todo: se dispara por encima)
@@ -178,7 +180,8 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
         props.push({ k: 'house', x, y, z, w, d, h });
         // escalera exterior hasta el tejado (en el lado +x)
         const steps = Math.ceil((h + 0.35) / 0.5);
-        for (let k = 0; k < steps; k++) box(x1 + 0.1 + (steps - 1 - k) * 0.0, y, z0 + 0.3 + k * 0.62, x1 + 1.5, y + (k + 1) * ((h + 0.35) / steps), z0 + 0.3 + (k + 1) * 0.62, accentMat);
+        const sid = ++stairN;
+        for (let k = 0; k < steps; k++) box(x1 + 0.1, y, z0 + 0.3 + k * 0.62, x1 + 1.5, y + (k + 1) * ((h + 0.35) / steps), z0 + 0.3 + (k + 1) * 0.62, accentMat, { stair: sid });
       });
     }
     // torre / chimenea / tronco alto (cobertura vertical)

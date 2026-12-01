@@ -14,7 +14,7 @@
 // =====================================================================
 import { GAMES } from '../../shared/games.js';
 import { generateMap } from '../../shared/duel/map.js';
-import { MV, newMover, stepMover, rayMap, rayBox, hitboxes, lookDir, eyeOf, freeAt } from '../../shared/duel/move.js';
+import { MV, newMover, stepMover, rayMap, rayBox, hitboxes, lookDir, eyeOf, freeAt, supportAt } from '../../shared/duel/move.js';
 import { WEAPONS, THROWN, PICKABLE, damageAt, spreadDir } from '../../shared/duel/weapons.js';
 import { DuelBot } from './DuelBot.js';
 
@@ -81,7 +81,7 @@ export class DuelGame {
     const theme = themes.includes(this.themeOpt) ? this.themeOpt : themes[Math.floor(this.R() * 3)];
     this.mapSeed = (this.seed + this.round * 7919) >>> 0;
     this.map = generateMap(this.mapSeed, theme, this.players.length);
-    this.phase = 'pre'; this.phaseT = PRE; this.roundT = 0; this.storm = 0;
+    this.phase = 'pre'; this.phaseT = PRE; this.roundT = 0; this.storm = 0; this.lastDmgT = this.time + PRE; this.botsOnlyT = 0; this.skipReq = false;
     this.projs = [];
     // armas en el suelo
     const RW = rng(this.mapSeed + 5);
@@ -128,17 +128,17 @@ export class DuelGame {
     return s;
   }
 
-  endRound() {
-    this.phase = 'post'; this.phaseT = POST;
+  endRound(forced = null) {
+    this.phase = 'post'; this.phaseT = POST; this.botsOnlyT = 0; this.skipReq = false;
     const sides = this.aliveSides();
     let win = null;
-    if (sides.size === 1) {
-      win = [...sides][0];
+    if (forced != null || sides.size === 1) {
+      win = forced != null ? forced : [...sides][0];
       if (this.teams) this.teamWins[win]++;
       else for (const p of this.players) if (p.team === win) p.stats.rounds++;
     }
     const top = this.teams ? Math.max(...this.teamWins) : Math.max(...this.players.map((p) => p.stats.rounds));
-    const last = this.players.find((p) => p.alive);
+    const last = forced != null ? this.players.filter((p) => p.alive && p.team === forced).sort((a, b) => b.hp - a.hp)[0] : this.players.find((p) => p.alive);
     this.notifyAll({ k: 'rend', win, slot: !this.teams && last ? last.slot : -1, score: this.scoreView(), rounds: this.players.map((p) => p.stats.rounds), final: top >= this.target || (!this.teams && this.round >= this.maxRounds) });
     if (top >= this.target || (!this.teams && this.round >= this.maxRounds)) this.matchOver = true;
   }
@@ -151,6 +151,7 @@ export class DuelGame {
     else if (c.k === 'fire') this.fire(p, c);
     else if (c.k === 'throw') this.throwWeapon(p, c);
     else if (c.k === 'use') this.use(p);
+    else if (c.k === 'skip' && !p.alive && this.phase === 'fight') this.skipReq = true;
   }
 
   applyState(p, c) {
@@ -180,7 +181,7 @@ export class DuelGame {
     if (ok) {
       // altura ganada desde el último apoyo: salto, plataformas, propulsor y empujones tienen su margen
       for (const pad of this.map.pads) if (Math.abs(m.x - pad.x) < pad.r + 0.6 && Math.abs(m.z - pad.z) < pad.r + 0.6 && Math.abs(m.y - pad.y) < 1) p.riseBonus = Math.max(p.riseBonus || 0, (pad.v[1] * pad.v[1]) / (2 * MV.G) + 1);
-      const onGround = rayMap(this.map, x, y + 0.1, z, 0, -1, 0, 0.35) < 0.35;
+      const onGround = supportAt(this.map, x, y, z); // toda la planta del pie, no solo el centro
       const rise = onGround ? 0 : (p.rise || 0) + Math.max(0, dy);
       if (rise > 1.9 + (p.riseBonus || 0)) ok = false;
       else { p.rise = rise; if (onGround) p.riseBonus = 0; }
@@ -326,6 +327,7 @@ export class DuelGame {
   // daño y empujón
   damage(q, dmg, by, w, head, dir, knock) {
     if (!q.alive || dmg <= 0 && !knock) return;
+    if (dmg > 0) this.lastDmgT = this.time;
     if (by && by !== q) { q.lastHitBy = by.id; q.lastHitT = this.time; }
     if (knock) {
       const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
@@ -421,6 +423,8 @@ export class DuelGame {
       if (this.phaseT <= 0) { this.phase = 'fight'; this.notifyAll({ k: 'go' }); }
     } else if (this.phase === 'fight') {
       this.roundT += dt;
+      // nadie se hace daño en 20 s: la tormenta llega antes y obliga a pelear
+      if (!this.caos && this.roundT > 12 && this.time - (this.lastDmgT ?? 0) > 20 && this.roundT < STORM_AT) this.roundT = STORM_AT;
       if (!this.caos && this.roundT > STORM_AT) {
         const was = this.storm; this.storm = Math.min(30, 4 + (this.roundT - STORM_AT) * 0.6);
         if (!was) this.notifyAll({ k: 'storm' });
@@ -464,6 +468,21 @@ export class DuelGame {
       if (this.caos) {
         if (this.time >= this.endAt) this.end();
       } else if (this.aliveSides().size <= 1) this.endRound();
+      else {
+        // solo quedan bots vivos: a los 3 s (o al pulsar Intro) se reparten la ronda
+        const humans = this.players.filter((p) => !p.bot && !p.gone);
+        if (humans.length && !humans.some((p) => p.alive)) {
+          if (!this.botsOnlyT) this.notifyAll({ k: 'botsonly', t: 3 });
+          this.botsOnlyT = (this.botsOnlyT || 0) + 1 / this.tickRate;
+          if (this.botsOnlyT > 3 || this.skipReq) {
+            const by = new Map();
+            for (const p of this.players) if (p.alive) { const s = by.get(p.team) || { n: 0, hp: 0 }; s.n++; s.hp += p.hp; by.set(p.team, s); }
+            let win = null, best = null;
+            for (const [t, s] of by) if (!best || s.n > best.n || (s.n === best.n && s.hp > best.hp)) { best = s; win = t; }
+            this.endRound(win);
+          }
+        } else this.botsOnlyT = 0;
+      }
     }
   }
 
