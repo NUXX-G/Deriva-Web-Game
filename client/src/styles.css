@@ -594,3 +594,23 @@ table.rank tr.me td { color: var(--laton); }
   .lobby-bar .opt { flex-wrap: wrap; }
 }
 .faction-info:empty { display: none; }
+
+/* manual «Cómo se juega» con la voz de la carta */
+.help { border-radius: 3px; }
+.help nav { background: rgba(4, 6, 18, 0.45); border-right: 1px solid var(--filete-2); }
+.help nav h2 { font: 400 25px var(--carta-sc); color: var(--laton-claro); letter-spacing: 0.03em; }
+.help nav button { border-radius: 2px; }
+.help nav button[aria-current=true] { background: rgba(224, 189, 114, 0.12); box-shadow: inset 2px 0 0 var(--laton); color: var(--laton-claro); }
+.help article h3 { font: 400 34px var(--carta-sc); color: var(--laton-claro); letter-spacing: 0.02em; }
+.help article h4 { font: 400 20px var(--carta-sc); color: var(--laton); letter-spacing: 0.03em; }
+.help article p:first-of-type::first-letter { font: 400 2.6em/0.9 var(--carta-sc); float: left; margin: 4px 8px 0 0; color: var(--laton); }
+.help th { border-bottom-color: var(--filete-2); }
+#toast { border-radius: 3px; background: var(--escuadras), rgba(16, 20, 42, 0.97); }
+#toast.ok, #toast[data-ok] { border-color: var(--ok); }
+.end .card { border-radius: 3px; }
+.end h2 { font: 400 72px var(--carta-sc); letter-spacing: 0.06em; }
+.pause { border-radius: 3px; }
+.pause h3 { font: 400 28px var(--carta-sc); color: var(--laton-claro); }
+.lobby-bar .opt { background: rgba(10, 13, 30, 0.82); padding: 7px 11px; border: 1px solid var(--filete-2); border-radius: 4px; color: var(--nube); min-height: 40px; }
+#l-status { padding: 6px 10px; border-radius: 3px; background: rgba(10, 13, 30, 0.72); color: var(--nube-2) !important; }
+#l-status:empty { display: none; }
