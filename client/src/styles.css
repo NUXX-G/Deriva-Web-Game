@@ -614,3 +614,6 @@ table.rank tr.me td { color: var(--laton); }
 .lobby-bar .opt { background: rgba(10, 13, 30, 0.82); padding: 7px 11px; border: 1px solid var(--filete-2); border-radius: 4px; color: var(--nube); min-height: 40px; }
 #l-status { padding: 6px 10px; border-radius: 3px; background: rgba(10, 13, 30, 0.72); color: var(--nube-2) !important; }
 #l-status:empty { display: none; }
+.pause .btn small { margin-left: auto; padding-left: 14px; font-weight: 400; font-size: 12px; opacity: 0.75; }
+.pause .btn { justify-content: flex-start; }
+.pause-note { color: var(--nube-3); font-size: 13px; margin: 0; }

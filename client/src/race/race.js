@@ -14,6 +14,7 @@ import { applyThemeLight } from './themes.js';
 import { boatGeometry, boatMaterial } from './boatmodel.js';
 import { settings } from '../game/scene.js';
 import { sfx, audioOut } from '../game/audio.js';
+import { GameLock, activePad, isTouchDevice, pauseMenu } from '../game/lock.js';
 import './race.css';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -146,19 +147,32 @@ export class RaceClient {
   }
 
   bindInput() {
+    // ratón capturado mientras se juega: Esc lo suelta y abre la pausa
+    this.lock = new GameLock(this.stage.renderer.domElement, {
+      onLock: () => { if (this.menu) this.toggleMenu(); },
+      onUnlock: () => { this.unlockAt = performance.now(); if (!this.ended && !this.menu) this.toggleMenu(); },
+    });
     this.h = {
       down: (e) => {
-        if (e.target?.tagName === 'INPUT') return;
+        if (e.target?.tagName === 'INPUT' && e.target.type !== 'range') return;
         const k = e.key.toLowerCase();
+        if (this.menu) {
+          if (k === 'q') { e.preventDefault(); this.net.send({ t: 'leaveRoom' }); return; }
+          if (k === 'escape' && performance.now() - (this.unlockAt || 0) > 350) { this.toggleMenu(); this.lock.request(); }
+          return;
+        }
+        if (k === 'escape') { if (!this.lock.wanted) this.toggleMenu(); return; }
+        if (!this.ended) this.lock.request();
         this.keys.add(k);
         if (k === 'c') this.camMode = (this.camMode + 1) % 3;
         if (k === 'r' && this.phase === 1 && !this.finished) this.forceRespawn();
-        if (k === 'escape') this.toggleMenu();
         if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
       },
       up: (e) => this.keys.delete(e.key.toLowerCase()),
       blur: () => this.keys.clear(),
+      mdown: (e) => { if (!this.menu && !this.ended && !e.target.closest?.('button, input, select, a')) this.lock.request(); },
     };
+    window.addEventListener('mousedown', this.h.mdown);
     window.addEventListener('keydown', this.h.down);
     window.addEventListener('keyup', this.h.up);
     window.addEventListener('blur', this.h.blur);
@@ -168,7 +182,8 @@ export class RaceClient {
   // controles táctiles: timón analógico a la izquierda (arrastrando el pulgar), botones a la derecha.
   // Con pantalla táctil las velas van siempre a tope (como en los arcade de móvil).
   bindTouch() {
-    this.touch = { on: matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window, steer: 0, drift: false, turbo: false, brk: false };
+    // solo móviles/tabletas de verdad: un portátil con pantalla táctil se juega con teclado
+    this.touch = { on: isTouchDevice(), steer: 0, drift: false, turbo: false, brk: false };
     const pad = this.$('r-touch');
     if (!this.touch.on) { pad.remove(); return; }
     this.hud.classList.add('is-touch');
@@ -243,11 +258,12 @@ export class RaceClient {
     let drift = k.has(' ');
     let turbo = k.has('shift');
     // mando: gatillos, stick izquierdo, A turbo, X/RB derrape
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const gp of pads) {
+    // mando solo si se ha usado de verdad, y el teclado manda sobre él
+    const kbSteer = st !== 0;
+    for (const gp of [activePad()]) {
       if (!gp) continue;
       const ax = gp.axes[0] || 0;
-      if (Math.abs(ax) > 0.15) st = ax;
+      if (!kbSteer && Math.abs(ax) > 0.15) st = ax;
       if (gp.buttons[7]?.value > 0.1) thr = Math.max(thr, gp.buttons[7].value);
       if (gp.buttons[6]?.value > 0.1) brk = Math.max(brk, gp.buttons[6].value);
       if (gp.buttons[0]?.pressed) turbo = true;
@@ -342,18 +358,12 @@ export class RaceClient {
 
   toggleMenu() {
     if (this.menu) { this.menu.remove(); this.menu = null; return; }
-    const m = document.createElement('div');
-    m.className = 'modal-bg';
-    m.innerHTML = `<div class="pause glass"><h3>Pausa</h3>
-      <label>Volumen <input type="range" min="0" max="1" step="0.05" value="${settings.volume}" id="rm-vol"></label>
-      <p style="color:var(--nube-3);font-size:13px;margin:0">La carrera sigue mientras tanto: ¡los demás no paran!</p>
-      <button class="btn" id="rm-back">Seguir (Esc)</button>
-      <button class="btn ghost" id="rm-leave">Abandonar la carrera</button></div>`;
-    this.ui.appendChild(m);
-    this.menu = m;
-    m.querySelector('#rm-vol').oninput = (e) => { settings.volume = +e.target.value; settings.save(); };
-    m.querySelector('#rm-back').onclick = () => this.toggleMenu();
-    m.querySelector('#rm-leave').onclick = () => this.net.send({ t: 'leaveRoom' });
+    this.keys.clear();
+    this.menu = pauseMenu(this.ui, {
+      note: 'La carrera sigue mientras tanto: ¡los demás no paran!', leaveLabel: 'Abandonar la carrera', settings,
+      onResume: () => { this.toggleMenu(); this.lock.request(); },
+      onLeave: () => this.net.send({ t: 'leaveRoom' }),
+    });
   }
 
   // ---------------- bucle ----------------
@@ -711,6 +721,7 @@ export class RaceClient {
   // ---------------- final ----------------
   showEnd(sum) {
     this.ended = true;
+    this.lock?.release(); this.menu?.remove(); this.menu = null;
     const rows = [...sum.players].sort((a, b) => a.stats.place - b.stats.place);
     const me = rows.find((p) => p.id === this.init.you);
     const el = document.createElement('div');
@@ -728,6 +739,8 @@ export class RaceClient {
   dispose() {
     window.removeEventListener('keydown', this.h.down);
     window.removeEventListener('keyup', this.h.up);
+    window.removeEventListener('mousedown', this.h.mdown);
+    this.lock?.dispose();
     if (this.h.tstart) { removeEventListener('touchstart', this.h.tstart); removeEventListener('touchmove', this.h.tmove); removeEventListener('touchend', this.h.tend); removeEventListener('touchcancel', this.h.tend); }
     window.removeEventListener('blur', this.h.blur);
     this.engine?.stop();

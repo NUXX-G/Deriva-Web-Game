@@ -1,0 +1,17 @@
+# Túnel SSH inverso servidor de casa → VPS (instalar en /etc/systemd/system/)
+#   127.0.0.1:3300 del VPS  →  el juego (127.0.0.1:3300 de casa)
+#   127.0.0.1:2223 del VPS  →  el SSH de casa (para que GitHub Actions despliegue)
+# En el VPS la clave del túnel está limitada en authorized_keys a esos dos puertos.
+[Unit]
+Description=DERIVA: túnel SSH inverso hacia el VPS
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=__USUARIO__
+ExecStart=/usr/bin/ssh -N -i /home/__USUARIO__/.ssh/deriva_tunel -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -R 127.0.0.1:3300:127.0.0.1:3300 -R 127.0.0.1:2223:127.0.0.1:22 __VPS__
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

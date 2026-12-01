@@ -1,0 +1,27 @@
+# =====================================================================
+#  DERIVA · Variante C, servidor de casa + VPS unidos por túnel SSH inverso
+#  (la que está en producción en deriva.nelsonffkarlsson.com)
+#
+#  El juego corre aquí, en el servidor de casa. Solo escucha en 127.0.0.1:3300;
+#  el servicio deriva-tunel.service abre un túnel SSH inverso hacia el VPS, que
+#  publica el dominio con Apache + Let's Encrypt. Nada de casa queda abierto a internet.
+#
+#  Actualizar a mano:   docker compose pull && docker compose up -d
+#  (GitHub Actions lo hace solo en cada push a main.)
+# =====================================================================
+name: deriva
+
+services:
+  deriva:
+    image: ghcr.io/nuxx-g/deriva-web-game:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3300:3000"
+    environment:
+      PORT: 3000
+      BASE_PATH: ""
+    volumes:
+      - datos:/datos
+
+volumes:
+  datos:

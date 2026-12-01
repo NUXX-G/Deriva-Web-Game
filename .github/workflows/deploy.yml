@@ -72,6 +72,48 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  casa:
+    # Producción principal: deriva.nelsonffkarlsson.com. El juego corre en el servidor de casa;
+    # se llega a él a través del VPS por el túnel SSH inverso (VPS 127.0.0.1:2223 → SSH de casa).
+    name: Desplegar en deriva.nelsonffkarlsson.com
+    needs: imagen
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: { group: despliegue-casa, cancel-in-progress: false }
+    steps:
+      - name: Preparar clave SSH y huellas fijadas
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.DERIVA_SSH_KEY }}" > ~/.ssh/deriva && chmod 600 ~/.ssh/deriva
+          printf '%s\n' "${{ secrets.DERIVA_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<'EOF'
+          Host vps
+            HostName 217.154.97.141
+            User nelson
+            IdentityFile ~/.ssh/deriva
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          Host casa
+            HostName 127.0.0.1
+            Port 2223
+            User acer_server
+            IdentityFile ~/.ssh/deriva
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ProxyJump vps
+          EOF
+      - name: Actualizar el contenedor en casa
+        run: ssh casa 'cd ~/deriva && docker compose pull -q && docker compose up -d --remove-orphans && docker image prune -f >/dev/null && docker compose ps --format "{{.Name}} {{.Status}}"'
+      - name: Comprobar que el sitio responde (y que es esta versión)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS https://deriva.nelsonffkarlsson.com/health | tee /tmp/h.json; then
+              grep -q "${GITHUB_SHA::7}" /tmp/h.json && exit 0
+            fi
+            sleep 4
+          done
+          echo "El sitio no responde con la versión ${GITHUB_SHA::7}"; exit 1
+
   deploy:
     name: Desplegar en alwaysdata
     needs: test

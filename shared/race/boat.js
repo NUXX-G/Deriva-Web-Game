@@ -73,8 +73,13 @@ export function stepBoat(b, inp, t, dt, env = {}) {
     b.dAng = (b.dAng || 0) + (want - (b.dAng || 0)) * Math.min(1, dt * 9);
   } else {
     b.dAng = (b.dAng || 0) * Math.exp(-dt * 9);
-    const turn = H.turn * (b.air ? 0.35 : 1);
+    // timón de coche: más suave cuanto más rápido (a toda vela ~55 %), así un toque de teclado
+    // corrige sin hacer eses
+    const hi = 1 / (1 + Math.max(0, Math.abs(fwd) - 25) / 55);
+    const turn = H.turn * (b.air ? 0.35 : 1) * hi;
     b.yaw += inp.steer * turn * sf * dt * Math.sign(fwd || 1);
+    // sin timón, la Corriente te endereza hacia el sentido de la pista (en curva hay que seguir girando)
+    if (!b.air && Math.abs(inp.steer) < 0.1) b.yaw *= Math.exp(-dt * 1.7);
   }
   // ---- empuje ----
   b.turbo = !!(inp.turbo && b.boost > 0.01 && !b.air);

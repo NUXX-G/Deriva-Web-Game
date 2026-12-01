@@ -62,7 +62,7 @@ const server = http.createServer((req, res) => {
   // el juego puede servirse en la raíz o bajo una ruta (p. ej. /deriva en alwaysdata)
   if (BASE && p === BASE) { res.writeHead(301, { Location: BASE + '/' }); res.end(); return; }
   if (BASE && p.startsWith(BASE + '/')) p = p.slice(BASE.length);
-  if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return; }
+  if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('ok ' + (process.env.DERIVA_COMMIT || 'dev').slice(0, 7)); return; }
   const f = files.get(p) || (path.extname(p) ? null : files.get('/index.html'));
   if (!f) {
     res.writeHead(files.size ? 404 : 500, { 'Content-Type': 'text/plain; charset=utf-8' });

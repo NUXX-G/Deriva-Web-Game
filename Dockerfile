@@ -16,11 +16,13 @@ RUN npm run build
 
 # ---- 2. imagen final: solo lo necesario para ejecutar ----
 FROM node:22-alpine
+ARG DERIVA_COMMIT=docker
 ENV NODE_ENV=production \
     PORT=3000 \
     IP=0.0.0.0 \
     BASE_PATH= \
-    DATA_DIR=/datos
+    DATA_DIR=/datos \
+    DERIVA_COMMIT=${DERIVA_COMMIT}
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
