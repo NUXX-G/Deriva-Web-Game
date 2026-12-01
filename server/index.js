@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { handle, leave, disconnected, listRooms, activeGames, broadcastAll } from './rooms.js';
+import { handle, leave, disconnected, listRooms, activeGames, broadcastAll, roomExists } from './rooms.js';
 import { byToken, isRegisteredName } from './accounts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +125,7 @@ wss.on('connection', (ws) => {
       const acc = typeof m.acc === 'string' ? byToken(m.acc) : null;
       if (acc) { client.account = acc.key; client.accToken = m.acc; client.name = acc.account.name; }
       else if (!client.account && isRegisteredName(client.name)) client.name = client.name.slice(0, 15) + '*';
+      if (client.room && !roomExists(client.room)) client.room = null;
       ws.send(JSON.stringify({ t: 'welcome', id: client.id, token: client.token, room: client.room, name: client.name, account: acc ? acc.account : null }));
       if (client.room) handle(client, { t: 'joinRoom', code: client.room });
       return;

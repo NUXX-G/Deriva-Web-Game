@@ -3,6 +3,7 @@
 // =====================================================================
 import { FACTIONS, UNITS, MODES, BUILDINGS, BUILDING_NAMES, FACTION_BUILDINGS, RESEARCH, FARO, ABILITIES, TRADE, ATK_TYPES, ARMOR_TYPES, COUNTER, fmtCost, fmtTime, buildingDef } from '../../../shared/defs.js';
 import { FORMATIONS } from '../../../shared/formations.js';
+import { gameSections } from './gamehelp.js';
 
 const MAP_SVG = `<svg class="diagram" viewBox="0 0 520 300" width="520" role="img" aria-label="Esquema del mapa">
   <defs><radialGradient id="g1"><stop offset="0" stop-color="#6fae5a"/><stop offset="1" stop-color="#4f8a46"/></radialGradient></defs>
@@ -271,8 +272,8 @@ function sections() {
   return s;
 }
 
-export function openHelp(root, onClose, startAt = 0) {
-  const secs = sections();
+export function openHelp(root, onClose, startAt = 0, kind = 'rts') {
+  const secs = (kind !== 'rts' && gameSections(kind)) || sections();
   const bg = document.createElement('div');
   bg.className = 'modal-bg';
   bg.innerHTML = `<div class="help glass" role="dialog" aria-label="Cómo se juega">

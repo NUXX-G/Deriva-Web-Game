@@ -396,3 +396,90 @@ table.rank tr.me td { color: var(--laton); }
 .formed .side .sv .btn:first-child { flex: 1; text-align: left; }
 @media (max-width: 760px) { .formed-body { grid-template-columns: 1fr; } .formed .board { grid-template-columns: repeat(var(--n), minmax(14px, 1fr)); grid-auto-rows: 18px; } }
 .slot:has(select[data-k=difficulty]) { grid-template-columns: 14px 1.2fr 1.1fr 0.8fr 0.8fr 0.7fr auto; }
+
+/* =====================================================================
+   PORTAL: la Carta del Archipiélago
+   ===================================================================== */
+:root { --carta: 'IM Fell English', Georgia, serif; --carta-sc: 'IM Fell English SC', Georgia, serif; --tinta: #3d2b16; --eter-tinta: #1f8f9a; }
+.atlas-hub { grid-template-columns: minmax(300px, 360px) 1fr !important; align-items: start; }
+.atlas-hub .hub-side { gap: 12px; }
+.atlas { position: relative; width: 100%; max-width: 1180px; justify-self: center; border-radius: 10px; box-shadow: 0 30px 60px rgba(4, 6, 20, 0.55), 0 0 0 1px rgba(216, 180, 106, 0.35); transform: rotate(-0.6deg); }
+.atlas-svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+.atlas-svg .grat { stroke: #7a5a32; stroke-width: 0.4; opacity: 0.22; }
+.atlas-svg .rhumb { stroke: #7a5a32; stroke-width: 0.5; opacity: 0.22; }
+.atlas-svg .rhumb.main { opacity: 0.38; stroke-width: 0.7; }
+.atlas-svg .land { stroke: var(--tinta); stroke-width: 1.6; }
+.atlas-svg .coast2 { fill: none; stroke: var(--tinta); stroke-width: 0.6; stroke-dasharray: 2 3; opacity: 0.6; }
+.atlas-svg .coast-dash { stroke: #6a5a46; stroke-width: 1.1; stroke-dasharray: 5 4; }
+.atlas-svg .ink { stroke: var(--tinta); stroke-width: 1.2; fill: none; stroke-linecap: round; }
+.atlas-svg .ink.thick { stroke-width: 2.2; }
+.atlas-svg .ink.thin { stroke-width: 0.8; }
+.atlas-svg .ink-fill { fill: var(--tinta); }
+.atlas-svg .ether-ink { stroke: var(--eter-tinta); stroke-width: 1.6; fill: none; stroke-linecap: round; }
+.atlas-svg .ether-dot { fill: #6ff0e6; stroke: var(--eter-tinta); stroke-width: 1; }
+.atlas-svg .bridge { stroke: var(--tinta); stroke-width: 1.4; stroke-dasharray: 3 2; }
+.atlas-svg .sail { fill: #f6efe0; stroke: var(--tinta); stroke-width: 0.8; }
+.atlas-svg .sail2 { fill: #6ff0e6; stroke: var(--tinta); stroke-width: 0.8; }
+.atlas-svg .current { fill: none; stroke: var(--eter-tinta); stroke-width: 3; stroke-dasharray: 14 9; opacity: 0.75; animation: corriente 6s linear infinite; }
+.atlas-svg .current.thin { stroke-width: 1; stroke-dasharray: 4 10; opacity: 0.5; animation-duration: 9s; }
+@keyframes corriente { to { stroke-dashoffset: -230; } }
+.atlas-svg .hit { fill: transparent; stroke: none; }
+.atlas-svg .label { font: 21px var(--carta-sc); fill: var(--tinta); letter-spacing: 0.08em; }
+.atlas-svg .label.small { font-size: 18px; }
+.atlas-svg .sub { font: italic 15px var(--carta); fill: #5a4126; }
+.atlas-svg .note { font: italic 14px var(--carta); fill: #7a5a32; opacity: 0.85; }
+.atlas-svg .center { text-anchor: middle; }
+.atlas-svg .q { font: 26px var(--carta); fill: #6a5a46; text-anchor: middle; }
+.atlas-svg .rose-a { fill: var(--tinta); }
+.atlas-svg .rose-b { fill: #b08a4e; stroke: var(--tinta); stroke-width: 0.6; }
+.atlas-svg .cartouche rect { fill: rgba(243, 230, 198, 0.85); stroke: var(--tinta); stroke-width: 1.4; }
+.atlas-svg .place { cursor: pointer; outline: none; transition: filter 0.2s; }
+.atlas-svg .place .label { transition: fill 0.2s; }
+.atlas-svg .place:hover, .atlas-svg .place:focus-visible, .atlas-svg .place.active { filter: drop-shadow(0 0 5px rgba(255, 214, 120, 0.95)) drop-shadow(0 0 1px #fff3c4); }
+.atlas-svg .place.active .label, .atlas-svg .place:hover .label { fill: #8a1f12; }
+.atlas-svg .titan { animation: titan 5s ease-in-out infinite; }
+@keyframes titan { 50% { transform: translate(5px, -3px); } }
+.atlas-svg .unknown { opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .atlas-svg .current, .atlas-svg .titan { animation: none; } }
+
+.ficha { padding: 16px 18px; border-radius: 14px; border-top: 3px solid var(--acc, var(--laton)); display: flex; flex-direction: column; gap: 6px; }
+.ficha .f-place { font: italic 15px var(--carta); color: var(--laton); }
+.ficha h2 { margin: 0; font: 600 34px var(--display); letter-spacing: 0.05em; color: var(--acc); }
+.ficha .f-genre { font-size: 13px; color: var(--nube-3); }
+.ficha .f-voice { font: italic 16px/1.4 var(--carta); color: #f0e2c0; margin: 4px 0; }
+.ficha p { margin: 0; color: var(--nube-2); font-size: 14px; line-height: 1.45; }
+.ficha .btn { margin-top: 8px; align-self: flex-start; }
+.destinos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.destinos .dest { text-align: left; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(14, 20, 44, 0.6); color: var(--nube); cursor: pointer; display: flex; flex-direction: column; gap: 1px; border-left: 3px solid var(--acc); }
+.destinos .dest b { font: 600 16px var(--display); letter-spacing: 0.04em; }
+.destinos .dest small { font: italic 13px var(--carta); color: var(--nube-3); }
+.destinos .dest.active, .destinos .dest:hover { background: rgba(40, 46, 86, 0.85); border-color: var(--acc); }
+@media (max-width: 1100px) {
+  .atlas-hub { grid-template-columns: 1fr !important; }
+  .atlas { transform: none; order: -1; }
+}
+.atlas-svg .hit.ring { fill: none; stroke: transparent; stroke-width: 44; pointer-events: stroke; }
+.atlas-svg .cloud { fill: #f6efe0; stroke: var(--tinta); stroke-width: 1; }
+.atlas-hub .brand h1 { font-size: clamp(44px, 4.4vw, 76px); }
+.atlas-hub .brand p { font-size: 15px; }
+.ficha p:not(.f-voice) { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 1100px) {
+  .atlas-hub { display: flex !important; flex-direction: column; gap: 14px; padding: 20px 16px 80px !important; }
+  .atlas-hub .hub-side { display: contents; }
+  .atlas-hub .brand { order: 1; }
+  .atlas-hub .atlas { order: 2; }
+  .atlas-hub .destinos { order: 3; }
+  .atlas-hub .ficha { order: 4; }
+  .atlas-hub #m-account { order: 5; }
+  .atlas-hub .actions { order: 6; }
+  .atlas-hub .hub-side .actions { order: 6; }
+  .atlas-hub .menu-foot { order: 7; position: static; }
+  .atlas-hub .brand h1 { font-size: 48px; }
+  .destinos .dest { padding: 12px; }
+}
+.menu-seal { display: inline-block; align-self: flex-start; font: 19px var(--carta-sc); letter-spacing: 0.06em; color: var(--acc, var(--laton)); border: 2px solid var(--acc, var(--laton)); border-radius: 4px; padding: 2px 10px; transform: rotate(-3deg); opacity: 0.9; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.15); margin-bottom: 6px; }
+.menu-quote { margin: 10px 0 0; padding: 8px 14px; border-left: 3px solid var(--acc, var(--laton)); font: italic 17px/1.35 var(--carta); color: #f0e2c0; background: rgba(14, 20, 44, 0.35); border-radius: 0 8px 8px 0; }
+.menu-quote cite { display: block; font: italic 13px var(--carta); color: var(--nube-3); margin-top: 4px; }
+.atlas-hub { padding-bottom: 76px !important; }
+@media (max-height: 940px) and (min-width: 1101px) { .atlas-hub .brand p { display: none; } }
+@media (min-width: 1101px) { .atlas-hub .menu-foot { left: auto; right: 56px; bottom: 14px; } }

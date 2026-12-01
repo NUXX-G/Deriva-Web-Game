@@ -20,6 +20,9 @@ function send(client, msg) {
   if (client && client.ws && client.ws.readyState === 1) client.ws.send(JSON.stringify(msg));
 }
 
+// ¿sigue existiendo la sala? (para reconectar sin avisos de error si ya se cerró)
+export function roomExists(code) { return rooms.has(code); }
+
 export function listRooms() {
   const out = [];
   for (const r of rooms.values()) {

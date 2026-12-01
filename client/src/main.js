@@ -14,6 +14,7 @@ import { Terrain } from './game/terrain.js';
 import { crystalGeo, mineralGeo, addFog } from './game/models.js';
 import { GameClient } from './game/game.js';
 import { openHelp } from './ui/help.js';
+import { atlasSVG } from './ui/atlas.js';
 import { sfx, unlockAudio } from './game/audio.js';
 import { VERSION } from './report.js';
 
@@ -194,46 +195,50 @@ const app = {
     this.screen = 'hub';
     if (!this.backdrop) this.backdrop = new MenuBackdrop();
     location.hash = '';
-    const ART = {
-      rts: '<path d="M10 70 30 40 46 58 62 30 90 70z" fill="#5f9f4e"/><path d="M40 36h8v22h-8zM56 26h8v32h-8z" fill="#d8b46a"/><circle cx="74" cy="24" r="6" fill="#6ff0e6"/>',
-      race: '<path d="M18 62h64l-10 10H28z" fill="#a87a4a"/><path d="M50 18v42L28 56z" fill="#eef1f7"/><path d="M54 24v34l20-4z" fill="#6ff0e6"/><path d="M6 78c12-6 24 6 36 0s24 6 36 0" stroke="#6ff0e6" stroke-width="3" fill="none"/>',
-      coop: '<path d="M20 72 36 30l14 20 10-12 20 34z" fill="#4f5c68"/><circle cx="50" cy="28" r="7" fill="#9be36f"/><path d="M30 72h44" stroke="#9be36f" stroke-width="3"/>',
-      duel: '<circle cx="50" cy="45" r="22" fill="none" stroke="#ff6b5e" stroke-width="4"/><path d="M50 15v16M50 59v16M20 45h16M64 45h16" stroke="#eef1f7" stroke-width="4"/><circle cx="50" cy="45" r="4" fill="#ff6b5e"/>',
+    // cada juego es un lugar del mundo
+    const PLACES = {
+      rts: { place: 'El Archipiélago Central', voice: 'Donde los Faros canalizan el éter y cada isla tiene tres dueños y ningún notario.' },
+      race: { place: 'La Corriente', voice: 'El vendaval que rodea el centro. Los veleros más rápidos lo cruzan de lado, y a veces de canto.' },
+      coop: { place: 'Más allá de los Faros', voice: 'Islas sin nombre, guardianes sin dueño y, al final, algo muy grande que camina sobre las nubes.' },
+      duel: { place: 'Islotes del Desafío', voice: 'Rocas diminutas donde se resuelven las deudas de honor. Gana quien sigue en pie… o quien sigue en la roca.' },
     };
-    const GAMES = ['rts', 'race', 'coop', 'duel'].map((k) => ({ ...GAME_DEFS[k], players: GAME_DEFS[k].players.join('-') + ' jugadores', art: ART[k] }));
+    const order = ['rts', 'race', 'coop', 'duel'];
     ui.innerHTML = `
-      <div class="hub">
+      <div class="hub atlas-hub">
         <div class="hub-side">
           <div class="brand"><h1>DERIVA</h1><span class="drift-line"></span>
-            <p>Un mundo partido en mil islas que flotan sobre las nubes. Elige cómo quieres conquistarlo.</p></div>
+            <p>Hace mil años la Gran Piedra de Éter se partió y el mundo quedó flotando sobre un mar de nubes. Esta es la carta del archipiélago: elige adónde zarpar.</p></div>
+          <div class="actions"><button class="btn ghost" id="h-lore">De qué va DERIVA <small>Historia del mundo</small></button></div>
           <div id="m-account"></div>
-          <div class="actions">
-            <button class="btn ghost" id="h-lore">De qué va DERIVA <small>Historia del mundo</small></button>
-          </div>
+          <nav class="destinos" aria-label="Destinos">${order.map((k) => `<button class="dest" data-game="${k}" style="--acc:${GAME_DEFS[k].color}"><b>${esc(GAME_DEFS[k].name)}</b><small>${esc(PLACES[k].place)}</small></button>`).join('')}</nav>
+          <div class="ficha glass" id="h-ficha"></div>
         </div>
-        <div class="hub-games">
-          ${GAMES.map((g) => `<article class="game-card glass${g.ready ? '' : ' soon'}" style="--acc:${g.color}" data-game="${g.key}" tabindex="${g.ready ? 0 : -1}">
-            <svg viewBox="0 0 100 85" class="art" aria-hidden="true">${g.art}</svg>
-            <div class="gc-body">
-              <span class="gc-genre">${g.genre}</span>
-              <h2>${g.name}</h2>
-              <p>${g.desc}</p>
-              <div class="gc-foot"><span>${g.players}</span>${g.ready ? '<button class="btn primary small">Jugar</button>' : '<span class="badge">En desarrollo</span>'}</div>
-            </div>
-          </article>`).join('')}
-        </div>
+        <div class="atlas">${atlasSVG()}</div>
         <div class="menu-foot">${net.ready ? '' : 'Conectando con el servidor…'}<span class="ver">v${VERSION} · <a href="https://github.com/NUXX-G/Deriva-Web-Game" target="_blank" rel="noopener">Código en GitHub</a> · <a href="https://github.com/NUXX-G/Deriva-Web-Game/issues/new/choose" target="_blank" rel="noopener">Informar de un fallo</a></span></div>
       </div>`;
     this.renderAccount();
     ui.querySelector('#h-lore').onclick = () => openHelp(ui, null, 0);
-    ui.querySelectorAll('.game-card').forEach((c) => {
-      const go = () => {
-        if (GAME_DEFS[c.dataset.game]?.ready) { sfx('click'); this.showMenu(c.dataset.game); }
-        else { toast('Este juego está en desarrollo. ¡Muy pronto!', true); }
-      };
-      c.onclick = go;
-      c.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    const ficha = ui.querySelector('#h-ficha');
+    const show = (k) => {
+      const G = GAME_DEFS[k], P = PLACES[k];
+      ficha.style.setProperty('--acc', G.color);
+      ficha.innerHTML = `<span class="f-place">${esc(P.place)}</span><h2>${esc(G.name)}</h2><span class="f-genre">${esc(G.genre)} · ${G.players.join('-')} jugadores</span>
+        <p class="f-voice">«${esc(P.voice)}»</p><p>${esc(G.desc)}</p>${G.ready ? '<button class="btn primary" id="h-go">Zarpar hacia aquí</button>' : '<span class="badge">En desarrollo</span>'}`;
+      const go = ficha.querySelector('#h-go'); if (go) go.onclick = () => enter(k);
+      ui.querySelectorAll('[data-game]').forEach((el) => el.classList.toggle('active', el.dataset.game === k));
+    };
+    const enter = (k) => {
+      if (GAME_DEFS[k]?.ready) { sfx('click'); this.showMenu(k); }
+      else toast('Este juego está en desarrollo. ¡Muy pronto!', true);
+    };
+    ui.querySelectorAll('[data-game]').forEach((el) => {
+      const k = el.dataset.game;
+      el.addEventListener('mouseenter', () => show(k));
+      el.addEventListener('focus', () => show(k));
+      el.addEventListener('click', () => { if (el.classList.contains('active') || el.tagName === 'BUTTON' || matchMedia('(hover: hover)').matches) enter(k); else show(k); });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(k); } });
     });
+    show(this.menuKind || 'rts');
   },
 
   // ---------------- menú de Imperios (RTS) ----------------
@@ -243,6 +248,12 @@ const app = {
     this.menuKind = kind;
     const G = GAME_DEFS[kind];
     if (!this.backdrop) this.backdrop = new MenuBackdrop();
+    const VOICE = {
+      rts: ['Mesa de guerra', '«Si flota, se remacha. Si no flota, también.»', 'dicho de la Forja'],
+      race: ['Tablón de regatas', '«La Corriente no perdona, pero se deja derrapar.»', 'viejo patrón de velero'],
+      coop: ['Cuaderno de expedición', '«Día tres: el mapa se acaba aquí. Seguimos.»', 'diario de un cartógrafo extraviado'],
+      duel: ['Cartel de desafío', '«Se busca a alguien que aguante en la roca. Razón: el abismo.»', 'tablón de los Islotes'],
+    }[kind];
     const createHint = { rts: 'Eliges modo y facción', race: 'Eliges circuito y velero', coop: 'Eliges a tu héroe', duel: 'Eliges arena y armas' }[kind];
     const soloHint = kind === 'rts' ? 'Partida rápida contra un bot' : 'Tú contra ' + G.soloBots + ' bots';
     ui.innerHTML = `
@@ -250,9 +261,11 @@ const app = {
         <div class="menu-col">
           <button class="btn ghost small back" id="m-back">← Todos los juegos</button>
           <div class="brand">
+            <span class="menu-seal">${esc(VOICE[0])}</span>
             <h1 class="sub-title">${esc(G.name.toUpperCase())}</h1>
             <span class="drift-line"></span>
             <p>${esc(G.tagline)} ${esc(G.desc)}</p>
+            <blockquote class="menu-quote">${esc(VOICE[1])}<cite>— ${esc(VOICE[2])}</cite></blockquote>
           </div>
           <div id="m-account"></div>
           <div class="actions">
@@ -290,7 +303,7 @@ const app = {
     const join = () => { saveName(); this.ensureName(); const c = ui.querySelector('#m-code').value.trim().toUpperCase(); if (c.length !== 4) { toast('El código tiene 4 caracteres'); return; } net.send({ t: 'joinRoom', code: c }); };
     ui.querySelector('#m-join').onclick = join;
     ui.querySelector('#m-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
-    ui.querySelector('#m-help').onclick = () => openHelp(ui);
+    ui.querySelector('#m-help').onclick = () => openHelp(ui, null, 0, kind);
     this.renderRooms();
   },
 
@@ -400,7 +413,7 @@ const app = {
       </div>
     </div>`;
     ui.querySelector('#l-leave').onclick = () => { net.send({ t: 'leaveRoom' }); };
-    ui.querySelector('#l-help').onclick = () => openHelp(ui);
+    ui.querySelector('#l-help').onclick = () => openHelp(ui, null, 0, this.room?.kind || 'rts');
     ui.querySelector('#l-ready').onclick = () => { const me = this.room.slots.find((s) => s.id === this.myId); net.send({ t: 'ready', v: !me?.ready }); sfx('click'); };
     ui.querySelector('#l-start').onclick = () => { net.send({ t: 'start' }); sfx('click'); };
     ui.querySelector('#l-code').onclick = () => {
@@ -615,6 +628,6 @@ app.start();
 requestAnimationFrame(loop);
 
 window.addEventListener('keydown', (e) => {
-  if (!app.game && e.key === 'F1') { e.preventDefault(); openHelp(ui); }
+  if (!app.game && e.key === 'F1') { e.preventDefault(); openHelp(ui, null, 0, app.screen === 'lobby' ? app.room?.kind || 'rts' : app.menuKind || 'rts'); }
   if (e.key === 'F1' || e.key === 'F10' || (e.key === 'Tab' && app.game)) e.preventDefault();
 });
