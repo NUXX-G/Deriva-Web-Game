@@ -37,17 +37,17 @@ export const DASH = { speed: 22, time: 0.16, cd: 1.5, iframes: 0.22 };
 export const ENEMIES = {
   errante: { name: 'Errante', hp: 60, speed: 4.2, dmg: 12, range: 1.6, rate: 1.1, ai: 'chase', r: 0.55, cost: 1, color: '#7a6f8f', xp: 1 },
   cuervo: { name: 'Cuervo de éter', hp: 28, speed: 7.5, dmg: 7, range: 1.3, rate: 0.8, ai: 'fly', r: 0.45, cost: 1, color: '#3d3a5c', xp: 1 },
-  espora: { name: 'Vaina de esporas', hp: 45, speed: 3.2, dmg: 34, range: 2.6, rate: 0, ai: 'bomb', r: 0.6, cost: 1.5, color: '#a86fd0', xp: 1 },
+  espora: { name: 'Vaina de esporas', hp: 45, speed: 3.2, dmg: 26, range: 2.6, rate: 0, ai: 'bomb', r: 0.6, cost: 1.5, color: '#a86fd0', xp: 1 },
   arquero: { name: 'Fuego fatuo', hp: 50, speed: 3.6, dmg: 11, range: 15, rate: 1.7, ai: 'kite', r: 0.5, cost: 2, color: '#6ff0e6', xp: 2, proj: 14 },
   bruto: { name: 'Bruto de piedra', hp: 260, speed: 3.0, dmg: 28, range: 2.2, rate: 1.8, ai: 'charge', r: 1.1, cost: 5, color: '#8a7a68', xp: 5 },
 };
 export const GUARDIANS = [
-  { key: 'g0', base: 'bruto', name: 'Mole Antigua', hp: 2200, scale: 2.4, color: '#b08a5a', moves: ['slam', 'charge', 'summon'] },
-  { key: 'g1', base: 'arquero', name: 'Ojo del Faro Roto', hp: 2000, scale: 2.6, color: '#6ff0e6', moves: ['ring', 'spiral', 'summon'] },
-  { key: 'g2', base: 'espora', name: 'Madre de Esporas', hp: 2400, scale: 2.6, color: '#c07bff', moves: ['bombs', 'ring', 'summon'] },
-  { key: 'g3', base: 'cuervo', name: 'Bandada Reina', hp: 2100, scale: 2.4, color: '#5a4a8f', moves: ['dive', 'spiral', 'summon'] },
+  { key: 'g0', base: 'bruto', name: 'Mole Antigua', hp: 1500, scale: 2.4, color: '#b08a5a', moves: ['slam', 'charge', 'summon'] },
+  { key: 'g1', base: 'arquero', name: 'Ojo del Faro Roto', hp: 1400, scale: 2.6, color: '#6ff0e6', moves: ['ring', 'spiral', 'summon'] },
+  { key: 'g2', base: 'espora', name: 'Madre de Esporas', hp: 1600, scale: 2.6, color: '#c07bff', moves: ['bombs', 'ring', 'summon'] },
+  { key: 'g3', base: 'cuervo', name: 'Bandada Reina', hp: 1450, scale: 2.4, color: '#5a4a8f', moves: ['dive', 'spiral', 'summon'] },
 ];
-export const TITAN = { key: 'titan', name: 'Titán Errante', hp: 9000, scale: 6, color: '#d8b46a', moves: ['slam', 'ring', 'spiral', 'summon', 'charge'] };
+export const TITAN = { key: 'titan', name: 'Titán Errante', hp: 6500, scale: 6, color: '#d8b46a', moves: ['slam', 'ring', 'spiral', 'summon', 'charge'] };
 
 // ---------- mejoras (1 de 3 al final de cada isla y en los altares) ----------
 // rare: 0 común, 1 rara, 2 legendaria

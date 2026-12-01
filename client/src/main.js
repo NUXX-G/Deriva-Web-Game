@@ -6,6 +6,7 @@ import { MODES, FACTIONS, PLAYER_COLORS, MAX_PLAYERS, BOT_LEVELS, fmtTime } from
 import { GAMES as GAME_DEFS } from '../../shared/games.js';
 import { RaceClient } from './race/race.js';
 import { DuelClient } from './duel/duel.js';
+import { CoopClient } from './coop/coop.js';
 import { BoatEditor, loadLook } from './race/garage.js';
 import { generateMap } from '../../shared/mapgen.js';
 import { Stage, settings } from './game/scene.js';
@@ -583,7 +584,7 @@ const app = {
     ui.innerHTML = '';
     this.screen = 'game';
     try {
-      const Client = init.kind === 'race' ? RaceClient : init.kind === 'duel' ? DuelClient : GameClient;
+      const Client = { race: RaceClient, duel: DuelClient, coop: CoopClient }[init.kind] || GameClient;
       this.game = new Client({ stage, net, init, ui, toast });
       this.garage?.dispose(); this.garage = null;
     } catch (e) {

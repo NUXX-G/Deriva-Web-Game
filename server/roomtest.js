@@ -12,11 +12,12 @@ srv.stdout.on('data', (d) => (log += d));
 srv.stderr.on('data', (d) => (log += d));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// partidas cortas: la carrera en sprint; Imperios no se prueba aquí (tiene simtest)
+// la carrera se juega entera (sprint); Duelo y Expedición, 40 s de partida real (sus partidas
+// completas las cubren simduel.js y simcoop.js). Imperios tiene simtest.
 const CASES = [
   { game: 'race', mode: 'sprint', opts: { track: 'anillo' }, bots: 3, timeout: 150 },
-  ...(GAMES.duel?.ready ? [{ game: 'duel', mode: Object.keys(GAMES.duel.modes)[0], opts: { rounds: 'corto' }, bots: 3, timeout: 240 }] : []),
-  ...(GAMES.coop?.ready ? [{ game: 'coop', mode: Object.keys(GAMES.coop.modes)[0], opts: { length: 'corta' }, bots: 3, timeout: 300 }] : []),
+  ...(GAMES.duel?.ready ? [{ game: 'duel', mode: Object.keys(GAMES.duel.modes)[0], opts: { rounds: 'corto' }, bots: 3, timeout: 60, runFor: 40 }] : []),
+  ...(GAMES.coop?.ready ? [{ game: 'coop', mode: Object.keys(GAMES.coop.modes)[0], opts: { length: 'corta' }, bots: 3, timeout: 60, runFor: 40 }] : []),
 ];
 
 function play(c) {
@@ -37,7 +38,7 @@ function play(c) {
         for (let i = 0; i < c.bots; i++) send({ t: 'addBot', difficulty: 'experto' });
         setTimeout(() => { send({ t: 'ready', v: true }); send({ t: 'start' }); }, 300);
       }
-      if (m.t === 'start') started = true;
+      if (m.t === 'start') { started = true; if (c.runFor) setTimeout(() => done(snaps > c.runFor * 5, `${c.runFor} s de partida sin cortes`), c.runFor * 1000); }
       if (m.t === 's') snaps++;
       if (m.t === 'error') return done(false, 'error: ' + m.text);
       if (m.t === 'end') done(started && snaps > 20, 'fin: ' + JSON.stringify(m.summary.winners));

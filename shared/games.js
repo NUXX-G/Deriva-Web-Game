@@ -38,12 +38,17 @@ export const GAMES = {
     soloBots: 5,
   },
   coop: {
-    key: 'coop', name: 'Expedición', genre: 'Roguelike cooperativo', color: '#9be36f', ready: false,
+    key: 'coop', name: 'Expedición', genre: 'Roguelike cooperativo', color: '#9be36f', ready: true,
     players: [2, 20], teams: false, factions: true,
     tagline: 'Más allá de los Faros, las islas no tienen nombre.',
-    desc: 'Explora islas generadas al azar con tus amigos, vence a los guardianes, elige mejoras y derrota al Titán Errante.',
-    modes: { expedicion: { key: 'expedicion', name: 'Expedición', blurb: 'Una cadena de islas hasta el Titán.' } },
-    defaultMode: 'expedicion', options: {}, defaultOpts: {}, soloBots: 2,
+    desc: 'Cruzad islas generadas al azar, encended los Faros rotos, venced a sus guardianes y elegid mejoras hasta plantaros ante el Titán Errante. Si alguien cae, levantadlo: solo se pierde si caéis todos.',
+    modes: { expedicion: { key: 'expedicion', name: 'Expedición', blurb: 'Una cadena de islas hasta el Titán Errante. Tu facción elige tu héroe.' } },
+    defaultMode: 'expedicion',
+    options: {
+      length: { name: 'Recorrido', desc: 'Cuántas islas hasta el Titán.', values: [['completa', '5 islas'], ['corta', '3 islas']], def: 'completa' },
+      difficulty: { name: 'Amenaza', desc: 'Lo duros que son los enemigos.', values: [['normal', 'Normal'], ['suave', 'Suave'], ['dura', 'Dura']], def: 'normal' },
+    },
+    defaultOpts: { length: 'completa', difficulty: 'normal' }, soloBots: 2,
   },
   duel: {
     key: 'duel', name: 'Duelo', genre: 'Shooter de arena en primera persona', color: '#ff6b5e', ready: true,

@@ -30,6 +30,8 @@ jobs:
         run: node server/race/simrace.js
       - name: Simulación de humo de Duelo (rondas, equipos, caos y 20 bots)
         run: node server/duel/simduel.js
+      - name: Simulación de humo de Expedición (2, 4 y 12 bots)
+        run: node server/coop/simcoop.js
       - name: Prueba de integración de salas (WebSocket, partida completa con bots)
         run: node server/roomtest.js
       - name: Comprobar que el servidor arranca
