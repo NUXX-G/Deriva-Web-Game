@@ -46,12 +46,22 @@ export const GAMES = {
     defaultMode: 'expedicion', options: {}, defaultOpts: {}, soloBots: 2,
   },
   duel: {
-    key: 'duel', name: 'Duelo', genre: 'Shooter de arena en primera persona', color: '#ff6b5e', ready: false,
-    players: [2, 20], teams: true, factions: true,
-    tagline: 'Rondas cortas, islas diminutas, cero piedad.',
-    desc: 'Rondas rápidas en islas diminutas: gancho, propulsor de éter y armas de las tres facciones. Si caes al abismo, se acabó.',
-    modes: { rondas: { key: 'rondas', name: 'A rondas', blurb: 'Gana la ronda el último en pie.' } },
-    defaultMode: 'rondas', options: {}, defaultOpts: {}, soloBots: 3,
+    key: 'duel', name: 'Duelo', genre: 'Shooter de arena en primera persona', color: '#ff6b5e', ready: true,
+    players: [2, 20], teams: false, factions: true,
+    tagline: 'Rondas cortas, islotes diminutos, cero piedad.',
+    desc: 'Rondas a toda velocidad en islotes que cambian cada ronda: desliza, encadena saltos, agarra el arma que pilles, lánzala cuando se vacíe y manda a tus rivales al abismo de una patada.',
+    modes: {
+      rondas: { key: 'rondas', name: 'A rondas', blurb: 'Todos contra todos. Gana la ronda el último en pie; mapa nuevo cada ronda.' },
+      equipos: { key: 'equipos', name: 'Por equipos', blurb: 'Dos equipos a rondas. Gana la ronda el equipo que quede en pie.' },
+      caos: { key: 'caos', name: 'Caos', blurb: '3 minutos con reaparición. Gana quien más bajas haga.' },
+    },
+    defaultMode: 'rondas',
+    options: {
+      rounds: { name: 'Rondas para ganar', desc: 'Cuántas rondas hay que ganar para llevarse la partida.', values: [['corto', '3 rondas'], ['normal', '5 rondas'], ['largo', '7 rondas']], def: 'normal' },
+      theme: { name: 'Islotes', desc: 'Dónde se pelea. Al azar cambia en cada ronda.', values: [['azar', 'Al azar (cambia cada ronda)'], ['forja', 'Fundiciones de la Forja'], ['espesura', 'Copas de la Espesura'], ['alados', 'Templetes de los Alados']], def: 'azar' },
+    },
+    defaultOpts: { rounds: 'normal', theme: 'azar' },
+    soloBots: 3,
   },
 };
 export const GAME_KEYS = Object.keys(GAMES);

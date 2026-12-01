@@ -1,0 +1,157 @@
+/* =====================================================================
+   DUELO - HUD: latón y éter. Lectura rápida: mira, vida, arma, ronda.
+   ===================================================================== */
+.slot.gslot.fslot { grid-template-columns: 14px 128px 1fr 150px 70px 44px; }
+.slot.gslot.fslot > small.fac { color: var(--nube-3); font-size: 12px; align-self: center; }
+
+.duel-hud { position: absolute; inset: 0; pointer-events: none; font-family: var(--display); color: #fff; text-shadow: 0 2px 8px rgba(0, 8, 24, 0.7); user-select: none; }
+
+/* mira */
+.dh-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --s: 6px; }
+.dh-cross i { position: absolute; background: #fff; box-shadow: 0 0 2px rgba(0, 0, 0, 0.9); transition: transform 0.06s; }
+.dh-cross i:nth-child(1), .dh-cross i:nth-child(2) { width: 2px; height: 7px; left: -1px; }
+.dh-cross i:nth-child(1) { bottom: var(--s); }
+.dh-cross i:nth-child(2) { top: var(--s); }
+.dh-cross i:nth-child(3), .dh-cross i:nth-child(4) { height: 2px; width: 7px; top: -1px; }
+.dh-cross i:nth-child(3) { right: var(--s); }
+.dh-cross i:nth-child(4) { left: var(--s); }
+.dh-cross b { position: absolute; width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; background: #6ff0e6; box-shadow: 0 0 4px #6ff0e6; }
+.dh-cross.kick i { opacity: 0.35; }
+.duel-hud.dead .dh-cross, .duel-hud.dead .dh-hp, .duel-hud.dead .dh-wpn, .duel-hud.dead .dh-speed { opacity: 0; }
+
+/* marcador de impacto */
+.dh-hit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+.dh-hit.on { opacity: 1; }
+.dh-hit i { position: absolute; width: 2px; height: 11px; background: #fff; box-shadow: 0 0 3px #000; }
+.dh-hit i:nth-child(1) { transform: rotate(45deg) translate(0, -19px); left: -1px; top: -5px; }
+.dh-hit i:nth-child(2) { transform: rotate(135deg) translate(0, -19px); left: -1px; top: -5px; }
+.dh-hit i:nth-child(3) { transform: rotate(225deg) translate(0, -19px); left: -1px; top: -5px; }
+.dh-hit i:nth-child(4) { transform: rotate(315deg) translate(0, -19px); left: -1px; top: -5px; }
+.dh-hit.head i { background: #ffd36b; height: 14px; }
+.dh-hit.kill i { background: #ff5e4e; height: 16px; width: 3px; }
+
+/* dirección del daño */
+.dh-dmg i { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border-top: 5px solid rgba(255, 80, 60, 0.85); transform: rotate(var(--a)); animation: dh-dmg 0.9s ease-out forwards; filter: drop-shadow(0 0 6px rgba(255, 60, 40, 0.8)); }
+@keyframes dh-dmg { from { opacity: 1; } to { opacity: 0; } }
+.dh-vig { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(200, 30, 20, 0.55) 100%); }
+.dh-vig.on { animation: dh-vig 0.5s ease-out; }
+.dh-vig.storm { background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 60, 255, 0.55) 100%); }
+@keyframes dh-vig { from { opacity: 1; } to { opacity: 0; } }
+.duel-hud.low .dh-vig { opacity: 0.55; animation: none; }
+.duel-hud.storm::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(140, 70, 255, 0.28)); animation: dh-pulse 1.4s ease-in-out infinite; }
+@keyframes dh-pulse { 50% { opacity: 0.45; } }
+
+/* arriba: ronda y marcador */
+.dh-top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.dh-round { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--laton); }
+.dh-score { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 60vw; }
+.dh-score i { font-style: normal; min-width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: color-mix(in srgb, var(--c) 70%, #101830); border: 1px solid rgba(255, 255, 255, 0.35); }
+.dh-score i.out { opacity: 0.3; filter: grayscale(1); }
+.dh-score i.me { outline: 2px solid #fff; }
+.dh-score .team { font-size: 30px; font-weight: 700; padding: 0 12px; border-radius: 8px; }
+.dh-score .team.a { background: rgba(58, 142, 232, 0.6); }
+.dh-score .team.b { background: rgba(232, 67, 58, 0.6); }
+.dh-score .vs { opacity: 0.6; }
+.dh-storm { display: none; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: #e6b8ff; text-shadow: 0 0 10px #8a3aff; }
+.duel-hud.storm .dh-storm { display: block; }
+
+/* bajas */
+.dh-feed { position: absolute; top: 14px; right: 16px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-family: var(--ui); font-size: 14px; }
+.dh-feed div { background: rgba(10, 16, 36, 0.6); padding: 4px 10px; border-radius: 6px; border-left: 2px solid var(--laton); transition: opacity 0.6s; }
+.dh-feed div.fade { opacity: 0; }
+.dh-feed em { font-style: normal; color: var(--nube-2); font-size: 12px; margin: 0 6px; }
+
+/* carteles centrales */
+.dh-banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; }
+.dh-banner h2 { margin: 0; font-size: 64px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1; }
+.dh-banner p { margin: 6px 0 0; font-size: 18px; color: var(--nube-2); font-family: var(--ui); }
+.dh-banner.pop h2 { animation: dh-pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes dh-pop { from { transform: scale(1.6); opacity: 0; } }
+.dh-banner.go h2 { color: #6ff0e6; text-shadow: 0 0 30px rgba(111, 240, 230, 0.8); font-size: 84px; }
+.dh-banner.count h2 { font-size: 110px; color: var(--laton); }
+.dh-banner.kill h2 { font-size: 30px; color: #ff9a6b; }
+.dh-banner.kill { top: 62%; }
+.dh-banner.win h2 { color: var(--laton); text-shadow: 0 0 34px rgba(216, 180, 106, 0.8); }
+.dh-banner.dead h2 { color: #ff6b5e; }
+.dh-banner.storm h2 { color: #e6b8ff; text-shadow: 0 0 30px #8a3aff; }
+
+.dh-hint { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); font-family: var(--ui); font-size: 14px; background: rgba(10, 16, 36, 0.55); padding: 5px 12px; border-radius: 8px; opacity: 0; transition: opacity 0.2s; }
+.dh-hint.on { opacity: 1; }
+.dh-hint b, .dh-wpn small b { color: var(--laton); border: 1px solid var(--laton); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+
+/* vida y propulsor */
+.dh-hp { position: absolute; left: 26px; bottom: 22px; display: flex; flex-direction: column; gap: 6px; }
+.dh-hp b { font-size: 64px; line-height: 0.9; font-weight: 700; }
+.dh-hp .bar { width: 220px; height: 8px; background: rgba(10, 16, 36, 0.6); border-radius: 4px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.25); }
+.dh-hp .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #6ff0e6, #e6fffb); transition: width 0.15s; }
+.duel-hud.low .dh-hp b { color: #ff6b5e; }
+.duel-hud.low .dh-hp .bar i { background: linear-gradient(90deg, #ff3b2e, #ff9a6b); }
+.dh-hp .dash { display: flex; gap: 6px; --p: 0; }
+.dh-hp .dash i { width: 54px; height: 6px; border-radius: 3px; background: rgba(111, 240, 230, 0.15); border: 1px solid rgba(111, 240, 230, 0.4); }
+.dh-hp .dash i.on { background: #6ff0e6; box-shadow: 0 0 8px #6ff0e6; }
+.dh-hp .dash i.chg { background: linear-gradient(90deg, #6ff0e6 calc(var(--p) * 100%), transparent 0); }
+
+/* arma */
+.dh-wpn { position: absolute; right: 28px; bottom: 22px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.dh-wpn span { font-size: 18px; letter-spacing: 0.06em; color: var(--nube-2); }
+.dh-wpn b { font-size: 64px; line-height: 0.9; font-weight: 700; }
+.dh-wpn b.empty { color: #ff6b5e; animation: dh-pulse 0.8s infinite; }
+.dh-wpn small { font-family: var(--ui); font-size: 12px; color: var(--nube-3); }
+.dh-speed { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); font-size: 13px; color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; }
+.dh-speed.fast { color: #6ff0e6; text-shadow: 0 0 8px #6ff0e6; }
+.dh-spec { position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); text-align: center; font-size: 20px; }
+.dh-spec small { display: block; font-size: 12px; color: var(--nube-3); font-family: var(--ui); }
+
+/* bloqueo del puntero / ayuda */
+.dh-lock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 12, 30, 0.45); pointer-events: auto; cursor: pointer; }
+.dh-lock.hide { display: none; }
+.dh-lock > div { background: rgba(14, 20, 44, 0.85); border: 1px solid rgba(216, 180, 106, 0.5); border-radius: 14px; padding: 22px 28px; max-width: 560px; text-align: center; }
+.dh-lock h3 { margin: 0; font-size: 34px; letter-spacing: 0.2em; text-transform: uppercase; color: #ff6b5e; }
+.dh-lock p { margin: 4px 0 14px; font-size: 18px; }
+.dh-lock .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; text-align: left; font-family: var(--ui); font-size: 13px; color: var(--nube-2); margin-bottom: 14px; }
+.dh-lock .keys b { color: var(--laton); }
+.dh-lock label { display: flex; gap: 10px; align-items: center; justify-content: center; font-family: var(--ui); font-size: 13px; margin-top: 6px; cursor: default; }
+
+/* marcador (Tab) */
+.dh-board { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; background: rgba(12, 18, 40, 0.88); border: 1px solid rgba(216, 180, 106, 0.4); border-radius: 12px; padding: 14px 18px; font-family: var(--ui); }
+.dh-board.on { display: block; }
+.dh-board table { border-collapse: collapse; min-width: 380px; }
+.dh-board th { text-align: left; font-size: 12px; color: var(--nube-3); font-weight: 500; padding: 4px 10px; }
+.dh-board td { padding: 5px 10px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.dh-board tr.me td { color: var(--laton); }
+.dh-board tr.out td { opacity: 0.45; }
+.dh-board .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.dh-board .tm { padding: 0 5px; border-radius: 4px; }
+.dh-board .tm.t0 { background: rgba(58, 142, 232, 0.6); } .dh-board .tm.t1 { background: rgba(232, 67, 58, 0.6); }
+
+/* etiquetas */
+.dtags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.dtag { position: absolute; left: 0; top: 0; font: 600 12px var(--ui); padding: 1px 7px; border-radius: 10px; background: rgba(10, 16, 36, 0.55); white-space: nowrap; display: none; }
+.dtag i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
+
+/* táctil */
+.dh-touch { position: absolute; inset: 0; pointer-events: none; }
+.dh-touch .ts { position: absolute; left: 50px; bottom: 50px; width: 110px; height: 110px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); opacity: 0.5; }
+.dh-touch .ts.on { opacity: 1; }
+.dh-touch .ts i { position: absolute; left: 32px; top: 32px; width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ff9a8b 60%, #a0362c); }
+.dh-touch button { position: absolute; pointer-events: auto; border-radius: 50%; width: 64px; height: 64px; border: 2px solid rgba(255, 255, 255, 0.5); background: rgba(10, 25, 45, 0.45); color: #fff; font: 700 10px var(--display); letter-spacing: 0.06em; touch-action: none; }
+.dh-touch button.on { filter: brightness(1.6); transform: scale(0.92); }
+.dh-touch button.big { width: 96px; height: 96px; right: 24px; bottom: 120px; border-color: #ff6b5e; font-size: 13px; }
+.dh-touch [data-t="jump"] { right: 130px; bottom: 40px; }
+.dh-touch [data-t="crouch"] { right: 210px; bottom: 30px; }
+.dh-touch [data-t="dash"] { right: 40px; bottom: 30px; border-color: #6ff0e6; }
+.dh-touch [data-t="kick"] { right: 130px; bottom: 120px; }
+.dh-touch [data-t="throw"] { right: 30px; bottom: 230px; width: 52px; height: 52px; }
+.dh-touch [data-t="use"] { right: 100px; bottom: 210px; width: 52px; height: 52px; }
+.duel-hud:has(.dh-touch) .dh-wpn { bottom: auto; top: 60px; transform: scale(0.6); transform-origin: top right; }
+
+@media (max-width: 820px), (max-height: 500px) {
+  .dh-hp b, .dh-wpn b { font-size: 40px; }
+  .dh-hp .bar { width: 140px; }
+  .dh-banner h2 { font-size: 40px; }
+  .dh-banner.go h2 { font-size: 52px; }
+  .dh-banner.count h2 { font-size: 70px; }
+  .dh-feed { font-size: 12px; }
+}
+
+.duel-end h2.win { color: var(--laton); }

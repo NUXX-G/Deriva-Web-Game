@@ -13,8 +13,32 @@
 - [x] Plataforma multi-juego: shared/games.js, server/games.js, salas genéricas, portal/menú/sala por juego.
 - [x] La Corriente v0: circuitos procedurales (4), física compartida, servidor con bots, cliente con cámara, estela, partículas, HUD, taller con vista previa 3D.
 
-## En curso
-- La Corriente v1: drift de verdad (sistema de derrape con niveles de carga, mini-turbo al soltar, cámara y VFX), atajos, pulido visual y de personalidad, QA en navegador.
+- [x] La Corriente v1: drift de 3 niveles con mini-turbo, temas por circuito, controles táctiles, anti-trampas (c802edd, 3346446, 8311e3b).
+- [x] Arreglo: salas no-RTS fallaban en cada snapshot (clearFx) y no cerraban; prueba de integración server/roomtest.js en CI (702b3c0).
+
+## Duelo v1 (hecho)
+- shared/duel: map.js (3 arquetipos × 3 temas, plataformas validadas con la física real), move.js (Quake/Source), weapons.js (8 armas).
+- server/duel: DuelGame (rondas/equipos/caos, lag-comp, proyectiles, patadas, tormenta), DuelBot + nav.js (A*, anticipación de bordes).
+- client/src/duel: duel.js (FPS, predicción, viewmodel, espectador, táctil), arena.js (shader de cajas por tema), models.js, fx.js, duel.css.
+- Pruebas: server/duel/simduel.js (CI), roomtest con Duelo. Medido: bhop+air strafe hasta 21 m/s, slide 12,5 m/s; impactos verificados (revólver 42, escopeta 91, rifle 95, patada 25 + empuje ~10 m/s).
+- Pendiente de pulir: navegador ocluido en esta máquina limita la QA en tiempo real (rAF ~1 fps): validar sensación con jugador real.
+
+## Diseño original de Duelo (FPS de arena, sensación STRAFTAT)
+### Brief
+- Promesa: rondas de 20-40 s a toda velocidad en islotes diminutos: corre, desliza, encadena saltos, agarra el arma más cercana y manda a tu rival al abismo.
+- Verbo principal: moverse rápido y disparar. Secundarios: recoger/lanzar armas, patada (empuja al vacío), propulsor de éter (dash), plataformas de salto.
+- Cada 5-30 s: encontronazo, muerte o baja. Cada 1-5 min: mapa nuevo cada ronda, marcador a N rondas.
+- Derrota: mueres → espectas hasta fin de ronda (corta). Reinicio en 3 s.
+- Un jugador mejor: bhop + slide-jump + air strafe, saltos con explosión (esporas), patadas al borde, control del mapa.
+### Bucle
+El jugador **se mueve y dispara** para **ser el último en pie** mientras **el abismo, el TTK bajo y la tormenta de éter** crean riesgo; ganar suma ronda, morir te deja mirando 20 s.
+### Mapas (generados por semilla cada ronda)
+- Arquetipos: islote central + satélites, mesetas en rejilla, anillo con plataforma central. Tema por facción (Forja hierro y chimeneas, Espesura troncos y setas-trampolín, Alados mármol y columnas).
+- Puentes entre islotes cercanos, plataformas de salto para los lejanos, cobertura (cajas, muros, casetas con tejado accesible), armas repartidas, apariciones separadas.
+### Movimiento (shared/duel/move.js, igual en cliente, servidor y bots)
+- Aceleración tipo Quake/Source: suelo 8,6 m/s, fricción 6,5, aire con air-strafe, salto 7,2, gravedad 22, bhop con salto mantenido/buffer, slide con impulso (+3,5 m/s), slide-jump, propulsor (2 cargas), escalones 0,55 m.
+### Red
+- Movimiento propio predicho en cliente y validado (presupuesto de distancia). Disparos: el servidor valida cadencia/munición y resuelve impactos con compensación de lag (historial de posiciones). Proyectiles simulados en servidor.
 
 ## Diseño del drift (La Corriente v1)
 - Promesa: "derrapar un velero sobre un río de éter a 250 km/h y salir disparado".

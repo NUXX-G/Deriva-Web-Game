@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MODES, FACTIONS, PLAYER_COLORS, MAX_PLAYERS, BOT_LEVELS, fmtTime } from '../../shared/defs.js';
 import { GAMES as GAME_DEFS } from '../../shared/games.js';
 import { RaceClient } from './race/race.js';
+import { DuelClient } from './duel/duel.js';
 import { BoatEditor, loadLook } from './race/garage.js';
 import { generateMap } from '../../shared/mapgen.js';
 import { Stage, settings } from './game/scene.js';
@@ -443,8 +444,9 @@ const app = {
     ui.querySelectorAll('[data-opt]').forEach((s) => (s.onchange = () => net.send({ t: 'roomCfg', opts: { [s.dataset.opt]: s.value } })));
     ui.querySelector('#l-host-tools').innerHTML = host ? Object.entries(BOT_LEVELS).map(([k, b]) => `<button class="btn small" data-bot="${k}" title="${esc(b.desc)}">+ Bot ${b.name.toLowerCase()}</button>`).join(' ') : '';
     ui.querySelectorAll('[data-bot]').forEach((b) => (b.onclick = () => net.send({ t: 'addBot', difficulty: b.dataset.bot })));
-    const rows = r.slots.map((s) => `<div class="slot gslot" data-id="${s.id}">
-        <span class="sw" style="background:${PLAYER_COLORS[s.color].hex}"></span>
+    const facSel = (s) => G.factions && (s.id === this.myId || (s.bot && host)) ? `<select data-k="faction" aria-label="Facción">${Object.values(FACTIONS).map((f) => `<option value="${f.key}" ${s.faction === f.key ? 'selected' : ''}>${f.name}</option>`).join('')}<option value="random" ${s.faction === 'random' ? 'selected' : ''}>Aleatoria</option></select>` : G.factions ? `<small class="fac">${FACTIONS[s.faction]?.name || 'Aleatoria'}</small>` : '';
+    const rows = r.slots.map((s) => `<div class="slot gslot ${G.factions ? 'fslot' : ''}" data-id="${s.id}">
+        <span class="sw" style="background:${PLAYER_COLORS[s.color].hex}"></span>${facSel(s)}
         <span class="nm">${esc(s.name)}${s.id === r.host ? '<small>anfitrión</small>' : ''}${s.elo ? '<small>ELO ' + s.elo + '</small>' : ''}${s.bot ? `<small>bot ${(BOT_LEVELS[s.bot.difficulty]?.name || 'Normal').toLowerCase()}</small>` : ''}${!s.online ? '<small>desconectado</small>' : ''}</span>
         ${s.bot && host ? `<select data-k="difficulty" aria-label="Dificultad del bot">${Object.entries(BOT_LEVELS).map(([k, b]) => `<option value="${k}" ${s.bot.difficulty === k ? 'selected' : ''}>${b.name}</option>`).join('')}</select>` : '<span></span>'}
         <span class="rd ${s.ready || s.bot ? 'on' : ''}">${s.bot ? 'Listo' : s.id === r.host ? 'Anfitrión' : s.ready ? 'Listo' : 'Esperando'}</span>
@@ -452,7 +454,10 @@ const app = {
       </div>`);
     if (r.slots.length < MAX_PLAYERS) rows.push(`<div class="slot empty"><span>Hueco libre: comparte el código <b style="color:var(--laton);font-style:normal">${r.code}</b> o añade un bot</span><span></span></div>`);
     ui.querySelector('#l-slots').innerHTML = rows.join('');
-    ui.querySelectorAll('#l-slots select').forEach((sel) => (sel.onchange = () => net.send({ t: 'slot', bot: sel.closest('.slot').dataset.id, difficulty: sel.value })));
+    ui.querySelectorAll('#l-slots select').forEach((sel) => (sel.onchange = () => {
+      const id = sel.closest('.slot').dataset.id, bot = id !== this.myId ? id : undefined;
+      net.send(sel.dataset.k === 'faction' ? { t: 'slot', bot, faction: sel.value } : { t: 'slot', bot: id, difficulty: sel.value });
+    }));
     ui.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => net.send({ t: 'kick', id: b.dataset.kick })));
     const readyBtn = ui.querySelector('#l-ready'), startBtn = ui.querySelector('#l-start');
     readyBtn.style.display = host ? 'none' : '';
@@ -578,7 +583,8 @@ const app = {
     ui.innerHTML = '';
     this.screen = 'game';
     try {
-      this.game = init.kind === 'race' ? new RaceClient({ stage, net, init, ui, toast }) : new GameClient({ stage, net, init, ui, toast });
+      const Client = init.kind === 'race' ? RaceClient : init.kind === 'duel' ? DuelClient : GameClient;
+      this.game = new Client({ stage, net, init, ui, toast });
       this.garage?.dispose(); this.garage = null;
     } catch (e) {
       console.error(e);
