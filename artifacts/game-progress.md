@@ -59,6 +59,16 @@ El jugador **se mueve y dispara** para **ser el último en pie** mientras **el a
 - Feedback: surcos luminosos persistentes en la cinta, cortina de espuma del color del nivel, escora fuerte, cámara que gira para enseñar el costado, FOV, sonido de silbido que sube de tono y campanas por nivel, HUD con nivel y puntos.
 - Resultados: columna "Estilo". Bots derrapan con el mismo sistema.
 
+## Pasada de jugabilidad real y arte (2026-12-01, f74eb60…cedd42c)
+El usuario no podía jugar Duelo: la regla `#ui > *` (especificidad de id) ponía pointer-events:auto a las capas de etiquetas (.dtags/.ctags/.rtags) y tapaba el "Haz clic para jugar", el botón de abandonar y las cartas de mejora. Arreglado con `:where(#ui) > *`. Además:
+- Al abrir la web sin enlace ya no se mete al jugador a la fuerza en la partida que dejó (hello lleva `resume`; el servidor manda `pending` y el portal ofrece Volver/Abandonarla). Los enlaces #CODIGO vuelven a funcionar (showHub borraba el hash antes de conectar).
+- Sistema visual de la web: placas opacas con escuadras de latón, botones grabados, titulares IM Fell SC; contraseña visible (input[type=password] no tenía estilo); columnas con scroll interno; salas arregladas en móvil. Se decidió NO migrar a React/Astro: los problemas eran de CSS y diseño, no de framework.
+- Etalonaje global (ShaderPass tras OutputPass, `stage.setGrade()` por juego).
+- Expedición: paletas y luz con contraste, suelo pintado en shader, matas con normales hacia arriba.
+- La Corriente: cinta como río de éter (sin línea central ni destellos rectangulares que parecían carriles), surcos de derrape suaves, gallardetes, veleros con jarcia y timonel.
+- Duelo: cartel de desafío, menos relleno de luz (Alados salía quemado), anillos de salto que se desvanecen de cerca.
+Verificación: flujo real en Playwright (portal → menú → solo con bots → empezar → clic → abandonar) a 1440×900 y 390×844, `npm test` completo en verde.
+
 ## Pendiente
 - Validar la sensación de Duelo y Expedición con jugadores reales (la máquina de pruebas tiene el navegador ocluido: rAF ~1 fps, WebSocket frenado).
 - (hecho, 9aa9537) Equilibrio de facciones de Imperios: obrero alado al 80 %, fusilero +40 % a voladores, dirigible antiaéreo, bot que no acumula recursos.
