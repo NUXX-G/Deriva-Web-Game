@@ -106,7 +106,17 @@ export class RaceClient {
         <div class="rh-boost"><i id="r-boost"></i><span>TURBO</span></div>
       </div>
       <div class="rh-help" id="r-help"><b>W</b> / <b>↑</b> velas · <b>S</b> frenar · <b>A D</b> timón · <b>Espacio</b> + timón: derrapar (mantén para cargar, suelta = mini-turbo) · <b>Mayús</b> turbo · <b>R</b> reaparecer · <b>C</b> cámara · mando compatible</div>
-      <canvas class="rh-lines" id="r-lines"></canvas>`;
+      <canvas class="rh-lines" id="r-lines"></canvas>
+      <div class="rh-touch" id="r-touch">
+        <div class="rt-stick" id="rt-stick"><i id="rt-knob"></i></div>
+        <div class="rt-btns">
+          <button data-t="drift" class="rt-drift">DERRAPE</button>
+          <button data-t="turbo" class="rt-turbo">TURBO</button>
+          <button data-t="brk" class="rt-brk">FRENO</button>
+          <button data-t="cam" class="rt-small">CÁM</button>
+          <button data-t="resp" class="rt-small">↺</button>
+        </div>
+      </div>`;
     this.ui.appendChild(el);
     this.hud = el;
     this.$ = (id) => el.querySelector('#' + id);
@@ -152,6 +162,60 @@ export class RaceClient {
     window.addEventListener('keydown', this.h.down);
     window.addEventListener('keyup', this.h.up);
     window.addEventListener('blur', this.h.blur);
+    this.bindTouch();
+  }
+
+  // controles táctiles: timón analógico a la izquierda (arrastrando el pulgar), botones a la derecha.
+  // Con pantalla táctil las velas van siempre a tope (como en los arcade de móvil).
+  bindTouch() {
+    this.touch = { on: matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window, steer: 0, drift: false, turbo: false, brk: false };
+    const pad = this.$('r-touch');
+    if (!this.touch.on) { pad.remove(); return; }
+    this.hud.classList.add('is-touch');
+    const stick = this.$('rt-stick'), knob = this.$('rt-knob');
+    let sid = null, x0 = 0;
+    const zone = window;
+    const move = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== sid) continue;
+        const dx = Math.max(-70, Math.min(70, t.clientX - x0));
+        this.touch.steer = dx / 70;
+        knob.style.transform = `translateX(${dx}px)`;
+      }
+    };
+    this.h.tstart = (e) => {
+      let used = false;
+      if (e.target.closest?.('.race-res, .race-menu, button:not([data-t]), a, input, select')) return;
+      for (const t of e.changedTouches) {
+        const btn = t.target.closest?.('[data-t]');
+        if (btn) {
+          const k = btn.dataset.t;
+          btn.classList.add('on');
+          if (k === 'cam') this.camMode = (this.camMode + 1) % 3;
+          else if (k === 'resp') { if (this.phase === 1 && !this.finished) this.forceRespawn(); }
+          else this.touch[k] = true;
+          btn._tid = t.identifier; used = true;
+          continue;
+        }
+        if (sid === null && t.clientX < innerWidth * 0.55) {
+          sid = t.identifier; x0 = t.clientX;
+          stick.style.left = (t.clientX - 60) + 'px'; stick.style.top = (t.clientY - 60) + 'px';
+          stick.classList.add('on'); used = true;
+        }
+      }
+      if (used) e.preventDefault();
+    };
+    this.h.tmove = (e) => { if (sid !== null) { move(e); e.preventDefault(); } };
+    this.h.tend = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === sid) { sid = null; this.touch.steer = 0; knob.style.transform = ''; stick.classList.remove('on'); }
+        for (const btn of pad.querySelectorAll('[data-t]')) if (btn._tid === t.identifier) { btn.classList.remove('on'); btn._tid = null; if (this.touch[btn.dataset.t] === true) this.touch[btn.dataset.t] = false; }
+      }
+    };
+    zone.addEventListener('touchstart', this.h.tstart, { passive: false });
+    zone.addEventListener('touchmove', this.h.tmove, { passive: false });
+    zone.addEventListener('touchend', this.h.tend);
+    zone.addEventListener('touchcancel', this.h.tend);
   }
 
   // piloto automático de pruebas (solo en desarrollo: __deriva.game.autopilot = true)
@@ -191,6 +255,15 @@ export class RaceClient {
       if (gp.buttons[3]?.pressed && !this.padY) this.camMode = (this.camMode + 1) % 3;
       this.padY = gp.buttons[3]?.pressed;
       break;
+    }
+    // táctil
+    const T = this.touch;
+    if (T?.on) {
+      if (!brk && !T.brk) thr = 1;
+      if (Math.abs(T.steer) > 0.08) st = Math.sign(T.steer) * Math.min(1, Math.abs(T.steer) * 1.15);
+      if (T.drift) drift = true;
+      if (T.turbo) turbo = true;
+      if (T.brk) { brk = 1; thr = 0; }
     }
     // timón con algo de inercia (teclado), directo con mando
     const target = Math.max(-1, Math.min(1, st));
@@ -653,6 +726,7 @@ export class RaceClient {
   dispose() {
     window.removeEventListener('keydown', this.h.down);
     window.removeEventListener('keyup', this.h.up);
+    if (this.h.tstart) { removeEventListener('touchstart', this.h.tstart); removeEventListener('touchmove', this.h.tmove); removeEventListener('touchend', this.h.tend); removeEventListener('touchcancel', this.h.tend); }
     window.removeEventListener('blur', this.h.blur);
     this.engine?.stop();
     this.hud.remove(); this.tags.remove(); this.menu?.remove();
