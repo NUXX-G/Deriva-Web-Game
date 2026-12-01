@@ -16,7 +16,7 @@ export const MAP_THEMES = {
   espesura: { name: 'Copas de la Espesura', faction: 'espesura' },
   alados: { name: 'Templetes de los Alados', faction: 'alados' },
 };
-export const ARCHETYPES = ['corona', 'mesetas', 'anillo'];
+export const ARCHETYPES = ['corona', 'mesetas', 'anillo', 'fortaleza', 'archipielago'];
 
 // materiales (el cliente los pinta según el tema)
 export const M = { TOP: 0, ROCK: 1, WALL: 2, TRIM: 3, CRATE: 4, METAL: 5, WOOD: 6, PAD: 7, ROOF: 8, GLOW: 9 };
@@ -41,32 +41,54 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
     return i;
   };
   const S = 1 + (grow - 1) * 0.55;
+  // (mapas ~1,5 veces más grandes que la primera versión: había poco sitio para moverse bien)
+  const H2 = () => Math.round((R() * 4.4 - 1.6) * 2) / 2;
   if (arch === 'corona') {
-    const cw = (13 + R() * 4) * S;
+    const cw = (20 + R() * 6) * S;
     island(0, 0, cw, cw * (0.8 + R() * 0.3), 0, true);
-    const n = Math.min(8, 3 + Math.floor(N / 3) + Math.floor(R() * 2));
-    const ring = cw / 2 + 9 + R() * 3 + grow * 2;
+    const n = Math.min(9, 3 + Math.floor(N / 3) + Math.floor(R() * 2));
+    const ring = cw / 2 + 13 + R() * 4 + grow * 2;
     const a0 = R() * Math.PI * 2;
     for (let k = 0; k < n; k++) {
       const a = a0 + (k / n) * Math.PI * 2 + (R() - 0.5) * 0.3;
-      const w = 7 + R() * 5, d = 7 + R() * 5;
-      island(Math.cos(a) * ring, Math.sin(a) * ring, w, d, Math.round((R() * 4.4 - 1.6) * 2) / 2);
+      island(Math.cos(a) * ring, Math.sin(a) * ring, 11 + R() * 7, 11 + R() * 7, H2());
     }
   } else if (arch === 'mesetas') {
-    const g = grow > 2 ? 4 : 3, cell = 15 + grow * 1.5;
+    const g = grow > 2 ? 4 : 3, cell = 23 + grow * 2;
     for (let gx = 0; gx < g; gx++) for (let gz = 0; gz < g; gz++) {
       if (R() < 0.16 && islands.length > 2) continue;
-      const cx = (gx - (g - 1) / 2) * cell + (R() - 0.5) * 3, cz = (gz - (g - 1) / 2) * cell + (R() - 0.5) * 3;
-      island(cx, cz, 8 + R() * 5, 8 + R() * 5, Math.round((R() * 6 - 2) * 2) / 2, gx === 1 && gz === 1);
+      const cx = (gx - (g - 1) / 2) * cell + (R() - 0.5) * 4, cz = (gz - (g - 1) / 2) * cell + (R() - 0.5) * 4;
+      island(cx, cz, 12 + R() * 8, 12 + R() * 8, Math.round((R() * 6 - 2) * 2) / 2, gx === 1 && gz === 1);
     }
-  } else {
+  } else if (arch === 'anillo') {
     const n = Math.min(10, 5 + Math.floor(N / 3));
-    const ring = 15 + grow * 4.5;
+    const ring = 23 + grow * 5.5;
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      island(Math.cos(a) * ring, Math.sin(a) * ring, 9 + R() * 4, 9 + R() * 4, Math.round((R() * 2.4 - 1) * 2) / 2);
+      island(Math.cos(a) * ring, Math.sin(a) * ring, 13 + R() * 6, 13 + R() * 6, Math.round((R() * 2.4 - 1) * 2) / 2);
     }
-    island(0, 0, 7, 7, 4.5, true); // púlpito central
+    island(0, 0, 11, 11, 4.5, true); // púlpito central
+  } else if (arch === 'fortaleza') {
+    // un islote enorme con torres y pasarelas; satélites para flanquear
+    const cw = (32 + R() * 8) * S, cd = cw * (0.8 + R() * 0.2);
+    island(0, 0, cw, cd, 0, true);
+    const n = 3 + Math.floor(R() * 2) + Math.floor(N / 6);
+    const a0 = R() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = a0 + (k / n) * Math.PI * 2;
+      const ring = Math.max(cw, cd) / 2 + 12 + R() * 4;
+      island(Math.cos(a) * ring, Math.sin(a) * ring, 10 + R() * 5, 10 + R() * 5, Math.round((R() * 5 - 1) * 2) / 2);
+    }
+  } else {
+    // archipiélago: muchos islotes medianos a alturas muy distintas
+    const n = Math.min(16, 9 + Math.floor(N / 2));
+    const rad = 28 + grow * 7;
+    for (let t = 0; islands.length < n && t < 400; t++) {
+      const a = R() * Math.PI * 2, r = Math.sqrt(R()) * rad;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, w = 12 + R() * 7, d = 12 + R() * 7;
+      if (islands.some((i) => Math.abs(i.cx - x) < (i.w + w) / 2 + 5 && Math.abs(i.cz - z) < (i.d + d) / 2 + 5)) continue;
+      island(x, z, w, d, Math.round((R() * 8 - 2.5) * 2) / 2, islands.length === 0);
+    }
   }
 
   // ---------- conexiones: árbol de expansión mínima + algún extra ----------
@@ -97,7 +119,7 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
     const mzz = (az + bz) / 2, mxx = (ax + bx) / 2;
     // el tablero (recto, alineado al eje dominante) tiene que apoyar en los dos islotes
     const fits = horiz ? (mzz - 1.3 > Math.max(a.z0, b.z0) && mzz + 1.3 < Math.min(a.z1, b.z1)) : (mxx - 1.3 > Math.max(a.x0, b.x0) && mxx + 1.3 < Math.min(a.x1, b.x1));
-    if (fits && gap < 24 && Math.abs(dy) <= 1.6 && R() < 0.8) {
+    if (fits && gap < 30 && Math.abs(dy) <= 1.6 && R() < 0.8) {
       const y = Math.min(a.top, b.top), w = 2.2;
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       const s = horiz ? box(Math.min(ax, bx) - 0.5, y - 0.45, mz - w / 2, Math.max(ax, bx) + 0.5, y, mz + w / 2, M.WOOD, { bridge: true })
@@ -162,10 +184,58 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
   };
   const accentMat = theme === 'forja' ? M.METAL : theme === 'espesura' ? M.WOOD : M.TRIM;
 
+  // tramo de escalera de columnas (cada escalón sube 0,48 y mide 0,62): sube en +z desde (x0..x1, z0)
+  const flight = (x0, x1, z0, y0, n, mat) => { const sid = ++stairN; for (let k = 0; k < n; k++) box(x0, y0, z0 + k * 0.62, x1, y0 + (k + 1) * 0.48, z0 + (k + 1) * 0.62, mat, { stair: sid }); return z0 + n * 0.62; };
+  // lo mismo girado: sube en +x desde (x0, z0..z1)
+  const flightX = (z0, z1, x0, y0, n, mat) => { const sid = ++stairN; for (let k = 0; k < n; k++) box(x0 + k * 0.62, y0, z0, x0 + (k + 1) * 0.62, y0 + (k + 1) * 0.48, z1, mat, { stair: sid }); return x0 + n * 0.62; };
+
   for (const i of islands) {
     const y = i.top, area = i.w * i.d;
+    // torre de vigía: cuatro postes, plataforma con parapeto y escalera exterior (se puede pasar por debajo)
+    if (area > 170 && R() < (i.main ? 0.95 : 0.5)) {
+      const n = 7 + Math.floor(R() * 4), h = n * 0.48, run = n * 0.62, D = Math.max(4.4, run + 0.4);
+      tryPlace(i, 5.8, D, (xc, zc) => {
+        const tx = xc - 0.7, z1 = zc + D / 2 - 0.2, tz = z1 - 2;
+        for (const [px, pz] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) box(tx + px - 0.3, y, tz + pz - 0.3, tx + px + 0.3, y + h - 0.35, tz + pz + 0.3, accentMat);
+        box(tx - 2, y + h - 0.35, tz - 2, tx + 2, y + h, tz + 2, M.ROOF);
+        box(tx - 2, y + h, tz - 2, tx + 2, y + h + 1, tz - 1.75, M.WALL);
+        box(tx - 2, y + h, tz - 2, tx - 1.75, y + h + 1, tz + 2, M.WALL);
+        box(tx - 2, y + h, tz + 1.75, tx + 2, y + h + 1, tz + 2, M.WALL);
+        flight(tx + 2.05, tx + 3.45, z1 - run, y, n, accentMat);
+      });
+    }
+    // pasarela elevada sobre postes, con escalera en un extremo: se pelea arriba y abajo
+    if (area > 150 && R() < 0.55) {
+      const L = 7 + R() * 4, n = 5, run = n * 0.62, hh = n * 0.48, alongX = R() < 0.5;
+      tryPlace(i, alongX ? L + run : 2.6, alongX ? 2.6 : L + run, (xc, zc) => {
+        if (alongX) {
+          const x0 = xc - (L + run) / 2, xs = x0 + run;
+          flightX(zc - 1.2, zc + 1.2, x0, y, n, accentMat);
+          box(xs, y + hh - 0.3, zc - 1.2, xs + L, y + hh, zc + 1.2, M.WOOD);
+          for (let p = 1.5; p < L; p += 3) { box(xs + p - 0.2, y, zc - 1.2, xs + p + 0.2, y + hh - 0.3, zc - 0.8, accentMat); box(xs + p - 0.2, y, zc + 0.8, xs + p + 0.2, y + hh - 0.3, zc + 1.2, accentMat); }
+        } else {
+          const z0 = zc - (L + run) / 2, zs = z0 + run;
+          flight(xc - 1.2, xc + 1.2, z0, y, n, accentMat);
+          box(xc - 1.2, y + hh - 0.3, zs, xc + 1.2, y + hh, zs + L, M.WOOD);
+          for (let p = 1.5; p < L; p += 3) { box(xc - 1.2, y, zs + p - 0.2, xc - 0.8, y + hh - 0.3, zs + p + 0.2, accentMat); box(xc + 0.8, y, zs + p - 0.2, xc + 1.2, y + hh - 0.3, zs + p + 0.2, accentMat); }
+        }
+      });
+    }
+    // ruinas: muro en L con ventanas para asomarse y disparar
+    const nRuin = Math.floor(area / 140) + (R() < 0.5 ? 1 : 0);
+    for (let k = 0; k < nRuin; k++) {
+      const a = 3.5 + R() * 2.5, b2 = 2.5 + R() * 2, hw = 2.7, flip = R() < 0.5 ? 1 : -1;
+      tryPlace(i, a, b2, (xc, zc) => {
+        const x0 = xc - a / 2, x1 = xc + a / 2, zw = zc - flip * (b2 / 2);
+        const z0 = Math.min(zw, zw + flip * 0.4), z1 = Math.max(zw, zw + flip * 0.4);
+        box(x0, y, z0, x1, y + 1.0, z1, M.WALL); box(x0, y + 1.9, z0, x1, y + hw, z1, M.WALL);
+        for (const px of [x0, xc - 0.25, x1 - 0.5]) box(px, y + 1.0, z0, px + 0.5, y + 1.9, z1, M.WALL);
+        const zz0 = Math.min(zw, zc + flip * (b2 / 2)), zz1 = Math.max(zw, zc + flip * (b2 / 2));
+        box(x0, y, zz0, x0 + 0.4, y + hw * (0.6 + R() * 0.4), zz1, M.WALL);
+      });
+    }
     // caseta con tejado accesible (en islotes grandes)
-    if (area > 90 && R() < (i.main ? 0.9 : 0.55)) {
+    if (area > 120 && R() < (i.main ? 0.9 : 0.55)) {
       const w = 5 + R() * 1.5, d = 5 + R() * 1.5, h = 3;
       tryPlace(i, w + 1.6, d, (xc, z) => {
         const x = xc - 0.8;
@@ -199,7 +269,7 @@ export function generateMap(seed, themeKey, nPlayers = 2, archetype = null) {
       });
     }
     // cajas, muretes y columnas bajas
-    const nCover = Math.floor(area / 20) + 1;
+    const nCover = Math.floor(area / 16) + 1;
     for (let k = 0; k < nCover; k++) {
       const r = R();
       if (r < 0.45) {

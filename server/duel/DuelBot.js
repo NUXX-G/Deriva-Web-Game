@@ -45,7 +45,10 @@ export class DuelBot {
   pickWander() {
     const ns = this.nav.nodes;
     if (!ns.length) return;
-    const n = ns[Math.floor(this.R() * ns.length)];
+    // un nodo que no esté al borde del abismo (si no hay, cualquiera)
+    let n = null;
+    const m = this.p.m;
+    for (let t = 0; t < 24 && (!n || n.edge || Math.hypot(n.x - m.x, n.z - m.z) > 25); t++) n = ns[Math.floor(this.R() * ns.length)];
     this.wander = [n.x, n.y, n.z]; this.path = null; this.replan = 0; this.idleT = 0;
   }
 
@@ -149,7 +152,9 @@ export class DuelBot {
     if (ml > 0.01) { mvx /= ml; mvz /= ml; }
     const lead = m.ground ? 0.35 : 0.55;
     const px = m.x + m.vx * lead + mvx * 1.2, pz = m.z + m.vz * lead + mvz * 1.2;
-    if (!plannedDrop && !ground(px, pz)) {
+    // segunda mirada más lejos (0,9 s): con la inercia del strafe y los saltos se caían en islotes pequeños
+    const px2 = m.x + m.vx * 0.9 + mvx * 2.2, pz2 = m.z + m.vz * 0.9 + mvz * 2.2;
+    if (!plannedDrop && (!ground(px, pz) || (combat && !ground(px2, pz2)))) {
       // rumbo al nodo seguro más cercano (también en el aire: el air-strafe corrige)
       const safe = this.nav.near(m.x, m.y, m.z, 6);
       if (safe) { const dx = safe.x - m.x, dz = safe.z - m.z, dl = Math.hypot(dx, dz) || 1; mvx = dx / dl; mvz = dz / dl; ml = 1; }

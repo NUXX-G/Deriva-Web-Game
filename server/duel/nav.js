@@ -27,7 +27,9 @@ export function buildNav(map) {
     if (s.mat === M.PAD) continue;
     const b = s.b, top = b[4];
     const w = b[3] - b[0], d = b[5] - b[2];
-    if (w < 0.7 || d < 0.7) continue;
+    // los escalones (0,62 de fondo) también son nodos: sin ellos, torres, pasarelas y tejados
+    // quedaban fuera del grafo y los bots no llegaban a las armas de arriba
+    if ((w < 0.7 || d < 0.7) && !s.stair) continue;
     const nx = Math.max(1, Math.round((w - 0.6) / CELL)), nz = Math.max(1, Math.round((d - 0.6) / CELL));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const x = nx === 1 ? (b[0] + b[3]) / 2 : b[0] + 0.35 + (i + 0.5) * ((w - 0.7) / nx);
@@ -55,7 +57,7 @@ export function buildNav(map) {
       } else if (h > CELL * 1.5 && dy <= 0.6 && dy > -3) {
         // hueco: sin suelo en medio, pero se salta a la carrera
         const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-        if (!groundAt(mx, Math.max(a.y, b.y), mz) && clearArc(map, a, b)) adj[a.i].push({ to: b.i, kind: 3, cost: h + 2 });
+        if (!groundAt(mx, Math.max(a.y, b.y), mz) && clearArc(map, a, b)) adj[a.i].push({ to: b.i, kind: 3, cost: h + 6 }); // caro: mejor puente o plataforma
       }
     }
   }
@@ -105,7 +107,7 @@ export function findPath(nav, from, to, edgePenalty = 1.5) {
   const h = (n) => Math.hypot(n.x - to.x, n.z - to.z);
   g[from.i] = 0; push(from.i, h(from));
   let it = 0;
-  while (heap.length && it++ < 6000) {
+  while (heap.length && it++ < 20000) {
     const [, i] = pop();
     if (i === to.i) break;
     for (const e of nav.adj[i]) {

@@ -21,8 +21,8 @@ for (let seed = 1; seed <= 24; seed++) {
     // dirección de subida: del centro del primer escalón al del último
     const cx = (b) => (b[0] + b[3]) / 2, cz = (b) => (b[2] + b[5]) / 2;
     let ux = cx(hi) - cx(lo), uz = cz(hi) - cz(lo); const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
-    // salida: un metro y medio antes del primer escalón, a ras de suelo
-    const sx = cx(lo) - ux * 1.6, sz = cz(lo) - uz * 1.6, sy = lo[1];
+    // salida: justo antes del primer escalón, a ras de suelo
+    const sx = cx(lo) - ux * 0.95, sz = cz(lo) - uz * 0.95, sy = lo[1];
     const m = newMover(sx, sy + 0.01, sz, Math.atan2(-ux, -uz));
     m.ground = true;
     Object.assign(p.m, { x: m.x, y: m.y, z: m.z }); p.alive = true; p.rise = 0; p.budget = 5; p.lastUpdate = g.time;
