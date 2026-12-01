@@ -70,6 +70,26 @@ const SFX = {
   boom: () => { noise(0.4, 0.22, 200, 0.6); tone(70, 0.35, 'sine', 0.15, 0.5); },
   win: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.4, 'triangle', 0.1, 0, i * 0.15)); },
   lose: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.45, 'triangle', 0.1, 0, i * 0.2)); },
+  // ---- La Corriente ----
+  beep: () => tone(440, 0.18, 'square', 0.07),
+  go: () => { tone(880, 0.5, 'square', 0.08); tone(1320, 0.5, 'triangle', 0.05); },
+  turbo: () => { noise(0.6, 0.18, 900, 0.7); tone(180, 0.5, 'sawtooth', 0.05, 2.2); },
+  pad: () => { tone(500, 0.25, 'sawtooth', 0.06, 2.5); noise(0.3, 0.12, 2000, 0.8); },
+  crystal: () => { tone(1320, 0.12, 'sine', 0.06); tone(1760, 0.18, 'sine', 0.05, 0, 0.06); },
+  bump: () => { noise(0.18, 0.25, 300, 0.7); tone(90, 0.2, 'sine', 0.12, 0.6); },
+  takedown: () => { noise(0.5, 0.3, 250, 0.5); [392, 523, 784].forEach((f, i) => tone(f, 0.22, 'sawtooth', 0.06, 1, i * 0.08)); },
+  ramp: () => { noise(0.4, 0.15, 1400, 0.6); tone(300, 0.4, 'sine', 0.05, 1.8); },
+  land: () => { noise(0.22, 0.25, 500, 0.6); tone(80, 0.18, 'sine', 0.1, 0.7); },
+  fall: () => { tone(500, 1.2, 'sine', 0.07, 0.25); noise(1.2, 0.1, 700, 0.4); },
+  lap: () => { tone(660, 0.15, 'triangle', 0.08); tone(990, 0.3, 'triangle', 0.08, 0, 0.12); },
+  hop: () => { noise(0.12, 0.18, 1800, 1.2); tone(300, 0.12, 'sine', 0.05, 1.6); },
+  tier1: () => { tone(880, 0.12, 'triangle', 0.08); tone(1320, 0.18, 'sine', 0.05, 0, 0.05); },
+  tier2: () => { tone(988, 0.12, 'triangle', 0.09); tone(1480, 0.2, 'sine', 0.06, 0, 0.05); tone(1976, 0.22, 'sine', 0.04, 0, 0.1); },
+  tier3: () => { [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.25, 'triangle', 0.08, 1, i * 0.045)); noise(0.3, 0.1, 4000, 1); },
+  mini: () => { noise(0.7, 0.28, 700, 0.6); tone(140, 0.6, 'sawtooth', 0.08, 2.8); tone(420, 0.4, 'square', 0.03, 2.2, 0.05); },
+  bank: () => { tone(784, 0.1, 'triangle', 0.06); tone(1175, 0.16, 'triangle', 0.05, 0, 0.07); },
+  bigbank: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.07, 1, i * 0.06)); },
+  dfail: () => { tone(330, 0.25, 'sawtooth', 0.06, 0.5); noise(0.3, 0.12, 300, 0.6); },
 };
 
 export function sfx(name, minGap = 0.05) {
@@ -80,3 +100,6 @@ export function sfx(name, minGap = 0.05) {
   try { SFX[name]?.(); } catch {}
 }
 export function unlockAudio() { ac(); }
+
+// acceso al contexto de audio (para sonidos continuos, como el motor de los veleros)
+export function audioOut() { const c = ac(); return c ? { ctx: c, out: master } : null; }

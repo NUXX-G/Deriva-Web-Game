@@ -1,0 +1,298 @@
+// =====================================================================
+//  LA CORRIENTE - Partida en el servidor
+//  Modelo de red: cada cliente simula SU velero (respuesta inmediata) y
+//  envía su estado ~20 veces/s; el servidor lo valida (velocidad máxima,
+//  avance posible), lleva vueltas, posiciones y meta, simula los bots con
+//  la misma física y reparte el estado de todos a 15 Hz.
+// =====================================================================
+import { GAMES } from '../../shared/games.js';
+import { generateTrack, TRACKS, frameAt, wrapS, dS } from '../../shared/race/track.js';
+import { HULLS, PHYS, RACE_DT, newBoat, stepBoat, shouldRespawn, respawn, collide } from '../../shared/race/boat.js';
+
+const COUNTDOWN = 4.5;
+const FINISH_GRACE = 30; // s para el resto tras el primero en llegar
+const BOT_SKILL = {
+  facil: { top: 0.8, line: 0.4, noise: 0.35, drift: 0, turbo: 0.5, react: 0.5 },
+  normal: { top: 0.9, line: 0.65, noise: 0.2, drift: 0.4, turbo: 0.8, react: 0.75 },
+  dificil: { top: 0.97, line: 0.85, noise: 0.1, drift: 0.8, turbo: 1, react: 0.9 },
+  experto: { top: 1.0, line: 1, noise: 0.04, drift: 1, turbo: 1, react: 1 },
+};
+
+export class RaceGame {
+  constructor({ players, mode, seed, options = {} }) {
+    this.kind = 'race';
+    this.tickRate = 30;
+    this.snapEvery = 2;
+    this.modeDef = GAMES.race.modes[mode] || GAMES.race.modes.carrera;
+    this.modeKey = this.modeDef.key;
+    let trackKey = options.track || 'anillo';
+    let tseed;
+    if (trackKey === 'azar' || !TRACKS[trackKey]) { const keys = Object.keys(TRACKS); trackKey = keys[seed % keys.length]; tseed = seed; }
+    this.trackKey = trackKey; this.trackSeed = tseed;
+    this.track = generateTrack(trackKey, tseed);
+    this.collisions = options.collisions !== 'off';
+    this.laps = this.modeDef.laps;
+    this.tick = 0; this.time = 0; this.over = false; this.winners = null;
+    this.phase = 'count'; this.phaseT = COUNTDOWN;
+    this.events = new Map();
+    const t = this.track;
+    // parrilla: filas de 2, detrás de la línea de salida
+    this.players = players.map((p, i) => {
+      const row = Math.floor(i / 2), side = i % 2 ? 1 : -1;
+      const s = wrapS(t, -10 - row * 9);
+      const hull = p.look && Number.isInteger(p.look.hull) ? Math.min(HULLS.length - 1, p.look.hull) : Math.floor(Math.random() * HULLS.length);
+      const b = newBoat(s, side * Math.min(5, t.W[Math.floor(s)] / 4) + (row % 2 ? 1 : -1) * 0.8, hull);
+      return {
+        id: p.id, name: p.name, color: p.color, team: i, bot: p.bot || null, account: p.account || null, faction: p.faction,
+        look: { hull, sail: p.look?.sail ?? Math.floor(Math.random() * 3), c1: p.look?.c1 ?? (p.color % 16), c2: p.look?.c2 ?? ((p.color + 7) % 16), tr: p.look?.tr ?? (i % 8) },
+        b, prog: -dS(t, s, 0) * -1, lastS: s, lap: 0, finished: false, finishT: 0, place: i + 1, eliminated: false,
+        stats: { kills: 0, place: 0, best: 0, lapT: 0 }, lapStart: 0, lastUpdate: 0, slot: i,
+      };
+    });
+    // progreso inicial negativo (estamos detrás de la línea)
+    for (const p of this.players) p.prog = dS(t, 0, p.b.s);
+    this.P = new Map(this.players.map((p) => [p.id, p]));
+    this.bots = this.players.filter((p) => p.bot).map((p) => new RaceBot(this, p));
+    this.firstFinish = 0;
+    this.elimNext = this.modeDef.elim ? COUNTDOWN + this.modeDef.elim + 10 : 0;
+  }
+
+  notify(pid, ev) { if (!this.events.has(pid)) this.events.set(pid, []); this.events.get(pid).push(ev); }
+  notifyAll(ev) { for (const p of this.players) this.notify(p.id, ev); }
+  takeEvents(pid) { const e = this.events.get(pid) || []; this.events.set(pid, []); return e; }
+
+  // ---------------- órdenes de los clientes ----------------
+  command(pid, c) {
+    const p = this.P.get(pid);
+    if (!p || p.bot || !c || typeof c !== 'object') return;
+    if (c.k === 'st') this.applyState(p, c);
+    else if (c.k === 'fell') {
+      const by = this.P.get(c.by);
+      if (by && by !== p && this.time - (p.lastFellT || -9) > 1.5) { p.lastFellT = this.time; this.takedown(by, p); }
+    }
+  }
+
+  applyState(p, c) {
+    if (this.phase === 'count' || p.finished || p.eliminated) return;
+    const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
+    const t = this.track;
+    const s = wrapS(t, num(c.s, p.b.s));
+    const dt = Math.max(0.03, this.time - (p.lastUpdate || this.time - 0.05));
+    p.lastUpdate = this.time;
+    const H = HULLS[p.b.hull] || HULLS[0];
+    const maxD = H.top * PHYS.turboTop * 1.25 * dt + PHYS.padBoost * 0.5 + 6;
+    let ds = dS(t, p.b.s, s);
+    // un salto atrás grande solo vale si es para reaparecer en un arco de control
+    const isRespawn = ds < -maxD && t.checkpoints.some((cp) => Math.abs(dS(t, cp, s)) < 2);
+    if (ds > maxD) ds = maxD; // demasiado rápido: se recorta
+    else if (ds < -maxD && !isRespawn) ds = -maxD;
+    p.b.s = wrapS(t, p.b.s + ds);
+    p.b.l = Math.max(-80, Math.min(80, num(c.l)));
+    p.b.h = Math.max(-60, Math.min(80, num(c.h)));
+    p.b.yaw = num(c.y);
+    p.b.vs = Math.max(-40, Math.min(H.top * PHYS.turboTop * 1.3, num(c.v)));
+    p.b.vl = Math.max(-60, Math.min(60, num(c.vl)));
+    p.b.boost = Math.max(0, Math.min(1, num(c.b)));
+    const fl = c.f | 0;
+    p.b.drift = fl & 1 ? 1 : 0; p.b.turbo = !!(fl & 2); p.b.air = !!(fl & 4); p.b.falling = fl & 8 ? 1 : 0; p.b.mini = fl & 16 ? 1 : 0;
+    p.b.tier = Math.max(0, Math.min(3, c.dt | 0)); p.b.ddir = c.dd < 0 ? -1 : 1;
+    p.b.style = Math.max(0, Math.min(5e6, num(c.p, p.b.style || 0)));
+    this.advance(p, ds);
+  }
+
+  // avance continuo (prog) y vueltas
+  advance(p, ds) {
+    const t = this.track;
+    p.prog += ds;
+    const lap = Math.floor(p.prog / t.L);
+    if (lap > p.lap) {
+      p.lap = lap;
+      const lt = this.time - p.lapStart;
+      if (p.lap >= 1) { p.stats.lapT = lt; if (!p.stats.best || lt < p.stats.best) p.stats.best = lt; }
+      p.lapStart = this.time;
+      if (p.lap >= this.laps) this.finish(p);
+      else this.notify(p.id, { k: 'lap', lap: p.lap + 1, of: this.laps, t: lt });
+    }
+  }
+
+  finish(p) {
+    if (p.finished) return;
+    p.finished = true;
+    p.finishT = this.time - COUNTDOWN;
+    const done = this.players.filter((q) => q.finished).length;
+    p.stats.place = done;
+    if (done === 1) { this.firstFinish = this.time; this.notifyAll({ k: 'msg', text: p.name + ' cruza la meta en primer lugar', big: true }); }
+    this.notify(p.id, { k: 'finish', place: done, t: p.finishT });
+  }
+
+  takedown(by, victim) {
+    by.stats.kills++;
+    this.notifyAll({ k: 'td', by: by.id, v: victim.id });
+    if (by.bot) by.b.boost = Math.min(1, by.b.boost + 0.6);
+  }
+
+  eliminate(p, why) {
+    if (p.eliminated || p.finished) return;
+    p.eliminated = true;
+    this.notifyAll({ k: 'msg', text: p.name + ' ' + (why || 'queda eliminado') });
+  }
+
+  // ---------------- simulación ----------------
+  step() {
+    if (this.over) return;
+    this.tick++;
+    const dt = 1 / this.tickRate;
+    this.time += dt;
+    const t = this.track;
+    if (this.phase === 'count') {
+      this.phaseT -= dt;
+      if (this.phaseT <= 0) { this.phase = 'race'; for (const p of this.players) p.lapStart = this.time; }
+      return;
+    }
+    // bots: misma física que los clientes, en pasos de 1/60
+    for (const bot of this.bots) bot.update(dt);
+    // choques de los bots con todos (los humanos se resuelven en su navegador)
+    if (this.collisions) {
+      for (const bot of this.bots) {
+        const a = bot.p;
+        if (a.finished || a.eliminated) continue;
+        for (const q of this.players) {
+          if (q === a || q.finished || q.eliminated) continue;
+          if (collide(a.b, q.b, t)) { a.b.hitBy = q.id; a.b.hitT = this.time; if (q.bot) { q.b.hitBy = a.id; q.b.hitT = this.time; } }
+        }
+      }
+    }
+    // posiciones
+    const order = [...this.players].sort((a, b) => {
+      if (a.finished !== b.finished) return a.finished ? -1 : 1;
+      if (a.finished) return a.finishT - b.finishT;
+      if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+      return b.prog - a.prog;
+    });
+    order.forEach((p, i) => (p.place = i + 1));
+    // eliminación: cada X segundos cae el último en carrera
+    if (this.elimNext && this.time >= this.elimNext) {
+      this.elimNext = this.time + this.modeDef.elim;
+      const alive = order.filter((p) => !p.eliminated && !p.finished);
+      if (alive.length > 1) this.eliminate(alive[alive.length - 1], 'queda eliminado (último)');
+      const left = this.players.filter((p) => !p.eliminated);
+      if (left.length <= 1) { for (const p of left) this.finish(p); this.end(); return; }
+    }
+    // fin de carrera
+    const racing = this.players.filter((p) => !p.finished && !p.eliminated);
+    if (!racing.length || (this.firstFinish && this.time - this.firstFinish > FINISH_GRACE)) this.end();
+  }
+
+  end() {
+    if (this.over) return;
+    // los que no han llegado: por posición actual
+    let place = this.players.filter((p) => p.finished).length;
+    for (const p of [...this.players].sort((a, b) => a.place - b.place)) if (!p.finished) p.stats.place = ++place;
+    const win = [...this.players].sort((a, b) => a.stats.place - b.stats.place)[0];
+    this.over = true;
+    this.winners = { teams: win ? [win.team] : [], reason: 'carrera' };
+  }
+
+  // ---------------- red ----------------
+  initFor(pid) {
+    return {
+      kind: 'race', you: pid, mode: this.modeKey, laps: this.laps, track: this.trackKey, trackSeed: this.trackSeed ?? null, collisions: this.collisions,
+      countdown: this.phaseT,
+      players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, bot: !!p.bot, look: p.look, slot: p.slot, s: p.b.s, l: p.b.l })),
+    };
+  }
+
+  snapshotFor(pid) {
+    const r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
+    return {
+      t: 's', tick: this.tick, time: r1(this.time), ph: this.phase === 'count' ? 0 : 1, cd: r1(Math.max(0, this.phaseT)),
+      el: this.elimNext ? r1(this.elimNext - this.time) : -1,
+      b: this.players.map((p) => [p.slot, r1(p.b.s), r2(p.b.l), r2(p.b.h), r2(p.b.yaw), r1(p.b.vs), r1(p.b.vl), Math.round(p.b.boost * 100),
+        (p.b.drift > 0.5 ? 1 : 0) | (p.b.turbo ? 2 : 0) | (p.b.air ? 4 : 0) | (p.b.falling ? 8 : 0) | (p.finished ? 16 : 0) | (p.eliminated ? 32 : 0),
+        p.lap, p.place, p.stats.kills, (p.b.tier || 0) | (p.b.mini > 0 ? 4 : 0) | (p.b.ddir < 0 ? 8 : 0), Math.round(p.b.style || 0)]),
+      ev: this.takeEvents(pid),
+    };
+  }
+
+  summary() {
+    return {
+      kind: 'race', winners: this.winners, time: this.time - COUNTDOWN, laps: this.laps, track: this.track.name,
+      players: this.players.map((p) => ({ id: p.id, name: p.name, team: p.team, color: p.color, bot: !!p.bot, account: p.account, faction: p.faction,
+        stats: { kills: p.stats.kills, place: p.stats.place, style: Math.round(p.b.style || 0), best: Math.round(p.stats.best * 100) / 100, time: p.finished ? Math.round(p.finishT * 100) / 100 : null }, eliminated: p.eliminated })),
+    };
+  }
+}
+
+// =====================================================================
+//  Bot piloto: sigue una trazada (interior de las curvas), frena antes de
+//  las curvas cerradas, derrapa en ellas, usa el turbo en las rectas y en
+//  los saltos va recto y a fondo.
+// =====================================================================
+class RaceBot {
+  constructor(g, p) {
+    this.g = g; this.p = p;
+    this.k = BOT_SKILL[p.bot?.difficulty] || BOT_SKILL.normal;
+    this.noiseT = 0; this.noise = 0; this.acc = 0;
+    this.side = (Math.random() - 0.5) * 0.6;
+  }
+  update(dt) {
+    const p = this.p, b = p.b, g = this.g, t = g.track;
+    if (p.finished || p.eliminated) { b.vs *= 0.98; return; }
+    this.acc += dt;
+    while (this.acc >= RACE_DT) {
+      this.acc -= RACE_DT;
+      const inp = this.think();
+      // rebufo: alguien delante y cerca
+      let slip = false;
+      for (const q of g.players) { if (q === p) continue; const ds = dS(t, b.s, q.b.s); if (ds > 3 && ds < 22 && Math.abs(q.b.l - b.l) < 2.2) { slip = true; break; } }
+      const ev = stepBoat(b, inp, t, RACE_DT, { slipstream: slip });
+      const s0 = p.lastS;
+      p.lastS = b.s;
+      g.advance(p, dS(t, s0, b.s));
+      for (const cp of t.checkpoints) if (Math.abs(dS(t, cp, b.s)) < 3 && !b.falling) b.lastCp = cp;
+      if (ev.includes('fall') && b.hitBy && g.time - b.hitT < 3) { const by = g.P.get(b.hitBy); if (by) g.takedown(by, p); b.hitBy = null; }
+      if (shouldRespawn(b)) { const s = b.lastCp ?? 0; const d = dS(t, b.s, s); respawn(b, t, s); g.advance(p, 0); p.lastS = s; p.prog += d; }
+      if (p.finished || p.eliminated) break;
+    }
+  }
+  think() {
+    const b = this.p.b, t = this.g.track, k = this.k;
+    const speed = Math.max(0, b.vs);
+    // mirar adelante: curvatura máxima en los próximos metros
+    const look = 18 + speed * 0.9;
+    let kmax = 0, ksum = 0, gapAhead = false;
+    for (let d = 6; d < look + 40; d += 4) {
+      const fr = frameAt(t, b.s + d);
+      if (d < look) { ksum += fr.k; if (Math.abs(fr.k) > Math.abs(kmax)) kmax = fr.k; }
+      if (fr.f & 3 && d < speed * 1.2 + 20) gapAhead = true;
+    }
+    const fr = frameAt(t, b.s + look);
+    // trazada: al interior de la curva que viene
+    this.noiseT -= RACE_DT;
+    if (this.noiseT <= 0) { this.noiseT = 0.6 + Math.random(); this.noise = (Math.random() - 0.5) * 2 * k.noise; }
+    let target = -Math.sign(ksum) * Math.min(fr.w * 0.32, Math.abs(ksum) * 40) * k.line + this.side * fr.w * 0.25 + this.noise * fr.w * 0.3;
+    if (gapAhead) target = 0;
+    target = Math.max(-fr.w * 0.4, Math.min(fr.w * 0.4, target));
+    // rumbo deseado hacia ese punto (compensando el giro de la pista)
+    const want = Math.atan2(target - b.l, look) + frameAt(t, b.s + look * 0.5).k * look * 0.55;
+    let steer = (want - b.yaw) * 2.4 * k.react - b.vl * 0.02;
+    steer = Math.max(-1, Math.min(1, steer));
+    // velocidad segura según la curva
+    const H = HULLS[b.hull] || HULLS[0];
+    // en curva, el giro máximo del timón limita la velocidad: v = giro / curvatura
+    const vsafe = Math.min(H.top * k.top * 1.4, (0.62 + 0.25 * k.drift) * H.turn / Math.max(0.0005, Math.abs(kmax)));
+    const top = H.top * k.top;
+    let thr = speed < Math.min(top, vsafe) ? 1 : 0, brk = speed > vsafe + 6 ? Math.min(1, (speed - vsafe) / 20) : 0;
+    if (gapAhead) { thr = 1; brk = 0; steer *= 0.3; }
+    // derrape con histéresis: entra en curvas cerradas, lo mantiene mientras dure la curva y suelta al salir (mini-turbo)
+    if (!this.drifting && k.drift > 0 && Math.abs(kmax) > 0.0075 && speed > 30 && Math.random() < k.drift * 0.2) this.drifting = true;
+    if (this.drifting && (Math.abs(kmax) < 0.0035 || speed < 20 || b.dT > 5 || gapAhead || (b.drifting && Math.sign(ksum) !== b.ddir) || (b.drifting && steer * b.ddir < -0.2))) this.drifting = false;
+    const drift = this.drifting;
+    if (drift && !b.drifting) steer = Math.sign(ksum || 1) * Math.max(0.6, Math.abs(steer));
+    // en derrape: el morro debe ir por delante del rumbo deseado el ángulo de cruce (~0,45 rad)
+    // en derrape el timón regula el radio: se traduce el giro que pediría conduciendo normal
+    if (b.drifting) steer = b.ddir * Math.max(-1, Math.min(1, (steer * b.ddir - 0.5) / 0.55));
+    const turbo = !gapAhead && b.boost > 0.25 && Math.abs(kmax) < 0.004 && Math.random() < k.turbo;
+    return { thr, brk, steer, drift, turbo: turbo || (gapAhead && b.boost > 0.1) };
+  }
+}

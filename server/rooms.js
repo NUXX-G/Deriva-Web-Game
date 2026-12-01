@@ -1,7 +1,8 @@
 // =====================================================================
 //  Salas, lobby y bucle de partida
 // =====================================================================
-import { Game } from './game/Game.js';
+import { createGame } from './games.js';
+import { GAMES, sanitizeOpts } from '../shared/games.js';
 import { MODES, MAX_PLAYERS, MIN_PLAYERS, FACTIONS, TICK_RATE, SNAP_EVERY, PLAYER_COLORS, BOT_LEVELS } from '../shared/defs.js';
 import { register, login, logout, leaderboard, recordGame, accountView, byToken } from './accounts.js';
 
@@ -30,8 +31,8 @@ export function listRooms() {
 
 function roomView(r) {
   return {
-    code: r.code, game: r.kind, name: r.name, mode: r.mode, public: r.public, host: r.host, state: r.state, teamsMode: r.teamsMode, teamsN: r.teamsN, opts: r.opts,
-    slots: r.slots.map((s) => ({ id: s.id, name: s.name, faction: s.faction, team: s.team, color: s.color, ready: s.ready, bot: s.bot || null, online: s.bot ? true : !!s.client?.ws, elo: s.client?.account ? accountView(s.client.account)?.elo : null })),
+    code: r.code, game: r.kind, kind: r.kind, name: r.name, mode: r.mode, public: r.public, host: r.host, state: r.state, teamsMode: r.teamsMode, teamsN: r.teamsN, opts: r.opts,
+    slots: r.slots.map((s) => ({ id: s.id, name: s.name, faction: s.faction, team: s.team, color: s.color, ready: s.ready, bot: s.bot || null, look: s.look || null, online: s.bot ? true : !!s.client?.ws, elo: s.client?.account ? accountView(s.client.account)?.elo : null })),
   };
 }
 
@@ -73,10 +74,12 @@ export function handle(client, m) {
     case 'listRooms': send(client, { t: 'rooms', rooms: listRooms() }); break;
     case 'createRoom': {
       leave(client);
+      const kind = GAMES[m.game]?.ready ? m.game : 'rts';
+      const G = GAMES[kind];
       const R = {
         code: code(), name: String(m.name || ('Sala de ' + client.name)).slice(0, 32),
-        mode: MODES[m.mode] ? m.mode : 'normal', public: m.public !== false, host: client.id,
-        kind: ['rts'].includes(m.game) ? m.game : 'rts', teamsMode: 'ffa', teamsN: 2, opts: { startRes: 'normal', faros: false, diplomacy: false }, slots: [], state: 'lobby', game: null, timer: null, created: Date.now(),
+        mode: G.modes[m.mode] ? m.mode : G.defaultMode, public: m.public !== false, host: client.id,
+        kind, teamsMode: 'ffa', teamsN: 2, opts: sanitizeOpts(kind, {}, null), slots: [], state: 'lobby', game: null, timer: null, created: Date.now(),
       };
       rooms.set(R.code, R);
       join(client, R);
@@ -104,6 +107,12 @@ export function handle(client, m) {
       if (typeof m.team === 'number' && m.team >= 0 && m.team < MAX_PLAYERS) s.team = m.team;
       if (typeof m.color === 'number' && m.color >= 0 && m.color < PLAYER_COLORS.length && !r.slots.some((x) => x !== s && x.color === m.color)) s.color = m.color;
       if (m.difficulty && s.bot && BOT_LEVELS[m.difficulty]) s.bot.difficulty = m.difficulty;
+      // aspecto (p. ej. el velero en La Corriente): números pequeños, nada más
+      if (m.look && typeof m.look === 'object') {
+        const look = {};
+        for (const k of Object.keys(m.look).slice(0, 8)) if (/^[a-z0-9]{1,8}$/i.test(k) && Number.isInteger(m.look[k]) && m.look[k] >= 0 && m.look[k] < 64) look[k] = m.look[k];
+        s.look = look;
+      }
       if (!s.bot) s.ready = false;
       broadcastRoom(r);
       break;
@@ -116,14 +125,15 @@ export function handle(client, m) {
     }
     case 'roomCfg': {
       if (!r || r.host !== client.id || r.state !== 'lobby') return;
-      if (MODES[m.mode]) r.mode = m.mode;
+      if (GAMES[r.kind].modes[m.mode]) r.mode = m.mode;
       if (typeof m.public === 'boolean') r.public = m.public;
       if (typeof m.teamsN === 'number') r.teamsN = Math.max(2, Math.min(10, m.teamsN | 0));
       if (m.teamsMode === 'ffa' || m.teamsMode === 'teams' || typeof m.teamsN === 'number') {
         if (m.teamsMode) r.teamsMode = m.teamsMode;
         r.slots.forEach((s, i) => (s.team = r.teamsMode === 'ffa' ? i : i % r.teamsN));
       }
-      if (m.opts && typeof m.opts === 'object') {
+      if (m.opts && typeof m.opts === 'object' && r.kind !== 'rts') r.opts = sanitizeOpts(r.kind, r.opts, m.opts);
+      else if (m.opts && typeof m.opts === 'object') {
         if (m.opts.startRes === 'normal' || m.opts.startRes === 'alto') r.opts.startRes = m.opts.startRes;
         if (typeof m.opts.faros === 'boolean') r.opts.faros = m.opts.faros;
         if (typeof m.opts.diplomacy === 'boolean') r.opts.diplomacy = m.opts.diplomacy;
@@ -191,7 +201,7 @@ export function handle(client, m) {
 function canStart(r) {
   if (r.slots.length < MIN_PLAYERS) return 'Hacen falta al menos ' + MIN_PLAYERS + ' jugadores (puedes añadir bots)';
   const teams = new Set(r.slots.map((s) => s.team));
-  if (teams.size < 2) return 'Tiene que haber al menos dos equipos distintos';
+  if (GAMES[r.kind].teams && teams.size < 2) return 'Tiene que haber al menos dos equipos distintos';
   const notReady = r.slots.filter((s) => !s.bot && !s.ready && s.id !== r.host);
   if (notReady.length) return 'Faltan jugadores por marcar "Listo": ' + notReady.map((s) => s.name).join(', ');
   return null;
@@ -266,15 +276,17 @@ function startGame(r) {
   else order.sort(() => Math.random() - 0.5);
   const players = order.map((s) => ({
     id: s.id, name: s.name, faction: s.faction === 'random' ? facs[(Math.random() * 3) | 0] : s.faction,
-    team: teamMap.get(s.team), color: s.color, bot: s.bot || null, account: s.client?.account || null,
+    team: teamMap.get(s.team), color: s.color, bot: s.bot || null, account: s.client?.account || null, look: s.look || null,
   }));
-  r.game = new Game({ players, mode: r.mode, seed: (Math.random() * 2 ** 31) | 0, options: { ...r.opts, diplomacy: r.teamsMode === 'ffa' && r.opts.diplomacy } });
+  const options = r.kind === 'rts' ? { ...r.opts, diplomacy: r.teamsMode === 'ffa' && r.opts.diplomacy } : { ...r.opts };
+  r.game = createGame(r.kind, { players, mode: r.mode, seed: (Math.random() * 2 ** 31) | 0, options });
   r.state = 'playing';
   r.caches = new Map();
   for (const s of r.slots) if (s.client) sendStart(r, s);
   broadcastRoom(r);
   let last = Date.now(), acc = 0;
-  const stepMs = 1000 / TICK_RATE;
+  const stepMs = 1000 / (r.game.tickRate || TICK_RATE);
+  const snapEvery = r.game.snapEvery || SNAP_EVERY;
   r.timer = setInterval(() => {
     const now = Date.now();
     acc += now - last; last = now;
@@ -284,8 +296,8 @@ function startGame(r) {
       const g = r.game;
       if (!g) return;
       g.step();
-      if (g.tick % SNAP_EVERY === 0) {
-        const all = g.serializeAll();
+      if (g.tick % snapEvery === 0) {
+        const all = g.serializeAll ? g.serializeAll() : null;
         for (const s of r.slots) {
           if (!s.client) { g.takeEvents(s.id); continue; }
           let cache = r.caches.get(s.id);
@@ -309,7 +321,8 @@ function finish(r) {
   clearInterval(r.timer);
   r.timer = null;
   const sum = r.game.summary();
-  try { recordGame(sum, MODES[r.mode].name); } catch (e) { console.error('Error guardando estadísticas', e); }
+  const G = GAMES[r.kind];
+  try { recordGame(sum, (r.kind === 'rts' ? '' : G.name + ' · ') + (G.modes[r.mode]?.name || r.mode)); } catch (e) { console.error('Error guardando estadísticas', e); }
   r.state = 'ended';
   for (const s of r.slots) if (s.client) { send(s.client, { t: 'end', summary: sum }); if (s.client.account) send(s.client, { t: 'account', account: accountView(s.client.account) }); }
   broadcastRoom(r);

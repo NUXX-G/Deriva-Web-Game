@@ -3,6 +3,9 @@
 // =====================================================================
 import * as THREE from 'three';
 import { MODES, FACTIONS, PLAYER_COLORS, MAX_PLAYERS, BOT_LEVELS, fmtTime } from '../../shared/defs.js';
+import { GAMES as GAME_DEFS } from '../../shared/games.js';
+import { RaceClient } from './race/race.js';
+import { BoatEditor, loadLook } from './race/garage.js';
 import { generateMap } from '../../shared/mapgen.js';
 import { Stage, settings } from './game/scene.js';
 import { Terrain } from './game/terrain.js';
@@ -140,7 +143,7 @@ const app = {
   },
 
   onDisconnect() {
-    if (this.game) this.game.hud?.banner('Conexión perdida. Reconectando…', 3000, true);
+    if (this.game) this.game.hud?.banner?.('Conexión perdida. Reconectando…', 3000, true);
   },
 
   onMessage(m) {
@@ -152,7 +155,7 @@ const app = {
         if (m.room.state === 'lobby' || m.room.state === 'ended') {
           if (this.game && m.room.state === 'lobby') this.leaveGame();
           if (!this.game) {
-            if (this.screen !== 'lobby' || !prev) { this.chatLog = []; this.showLobby(); }
+            if (this.screen !== 'lobby' || !prev || prev.code !== m.room.code || prev.kind !== m.room.kind) { this.chatLog = []; this.showLobby(); }
             else this.renderLobby();
           }
         }
@@ -185,23 +188,17 @@ const app = {
 
   // ---------------- portal: todos los juegos ----------------
   showHub() {
+    this.garage?.dispose(); this.garage = null;
     this.screen = 'hub';
     if (!this.backdrop) this.backdrop = new MenuBackdrop();
     location.hash = '';
-    const GAMES = [
-      { key: 'rts', name: 'Imperios', genre: 'Estrategia en tiempo real', players: '2-20 jugadores', color: '#d8b46a', ready: true,
-        desc: 'Levanta un imperio sobre islas que se mueven. Economía, tecnología, counters, diplomacia y batallas de hasta 20 jugadores.',
-        art: '<path d="M10 70 30 40 46 58 62 30 90 70z" fill="#5f9f4e"/><path d="M40 36h8v22h-8zM56 26h8v32h-8z" fill="#d8b46a"/><circle cx="74" cy="24" r="6" fill="#6ff0e6"/>' },
-      { key: 'duel', name: 'Duelo', genre: 'Shooter de arena en primera persona', players: '2-20 jugadores', color: '#ff6b5e', ready: false,
-        desc: 'Rondas rápidas en islas diminutas: gancho, propulsor de éter y armas de las tres facciones. Si caes al abismo, se acabó.',
-        art: '<circle cx="50" cy="45" r="22" fill="none" stroke="#ff6b5e" stroke-width="4"/><path d="M50 15v16M50 59v16M20 45h16M64 45h16" stroke="#eef1f7" stroke-width="4"/><circle cx="50" cy="45" r="4" fill="#ff6b5e"/>' },
-      { key: 'race', name: 'La Corriente', genre: 'Carreras de veleros de éter', players: '1-20 jugadores', color: '#6ff0e6', ready: false,
-        desc: 'Carreras a toda vela entre islas, con turbo de éter, rebufo y atajos. Personaliza tu velero: casco, velas, colores y estela.',
-        art: '<path d="M18 62h64l-10 10H28z" fill="#a87a4a"/><path d="M50 18v42L28 56z" fill="#eef1f7"/><path d="M54 24v34l20-4z" fill="#6ff0e6"/><path d="M6 78c12-6 24 6 36 0s24 6 36 0" stroke="#6ff0e6" stroke-width="3" fill="none"/>' },
-      { key: 'coop', name: 'Expedición', genre: 'Roguelike cooperativo', players: '1-20 jugadores', color: '#9be36f', ready: false,
-        desc: 'Explora islas generadas al azar con tus amigos, vence a los guardianes, consigue mejoras y derrota al Titán Errante.',
-        art: '<path d="M20 72 36 30l14 20 10-12 20 34z" fill="#4f5c68"/><circle cx="50" cy="28" r="7" fill="#9be36f"/><path d="M30 72h44" stroke="#9be36f" stroke-width="3"/>' },
-    ];
+    const ART = {
+      rts: '<path d="M10 70 30 40 46 58 62 30 90 70z" fill="#5f9f4e"/><path d="M40 36h8v22h-8zM56 26h8v32h-8z" fill="#d8b46a"/><circle cx="74" cy="24" r="6" fill="#6ff0e6"/>',
+      race: '<path d="M18 62h64l-10 10H28z" fill="#a87a4a"/><path d="M50 18v42L28 56z" fill="#eef1f7"/><path d="M54 24v34l20-4z" fill="#6ff0e6"/><path d="M6 78c12-6 24 6 36 0s24 6 36 0" stroke="#6ff0e6" stroke-width="3" fill="none"/>',
+      coop: '<path d="M20 72 36 30l14 20 10-12 20 34z" fill="#4f5c68"/><circle cx="50" cy="28" r="7" fill="#9be36f"/><path d="M30 72h44" stroke="#9be36f" stroke-width="3"/>',
+      duel: '<circle cx="50" cy="45" r="22" fill="none" stroke="#ff6b5e" stroke-width="4"/><path d="M50 15v16M50 59v16M20 45h16M64 45h16" stroke="#eef1f7" stroke-width="4"/><circle cx="50" cy="45" r="4" fill="#ff6b5e"/>',
+    };
+    const GAMES = ['rts', 'race', 'coop', 'duel'].map((k) => ({ ...GAME_DEFS[k], players: GAME_DEFS[k].players.join('-') + ' jugadores', art: ART[k] }));
     ui.innerHTML = `
       <div class="hub">
         <div class="hub-side">
@@ -229,7 +226,7 @@ const app = {
     ui.querySelector('#h-lore').onclick = () => openHelp(ui, null, 0);
     ui.querySelectorAll('.game-card').forEach((c) => {
       const go = () => {
-        if (c.dataset.game === 'rts') { sfx('click'); this.showMenu(); }
+        if (GAME_DEFS[c.dataset.game]?.ready) { sfx('click'); this.showMenu(c.dataset.game); }
         else { toast('Este juego está en desarrollo. ¡Muy pronto!', true); }
       };
       c.onclick = go;
@@ -238,23 +235,28 @@ const app = {
   },
 
   // ---------------- menú de Imperios (RTS) ----------------
-  showMenu() {
+  showMenu(kind = this.menuKind || 'rts') {
+    this.garage?.dispose(); this.garage = null;
     this.screen = 'menu';
+    this.menuKind = kind;
+    const G = GAME_DEFS[kind];
     if (!this.backdrop) this.backdrop = new MenuBackdrop();
+    const createHint = { rts: 'Eliges modo y facción', race: 'Eliges circuito y velero', coop: 'Eliges a tu héroe', duel: 'Eliges arena y armas' }[kind];
+    const soloHint = kind === 'rts' ? 'Partida rápida contra un bot' : 'Tú contra ' + G.soloBots + ' bots';
     ui.innerHTML = `
-      <div class="menu">
+      <div class="menu" data-kind="${kind}" style="--acc:${G.color}">
         <div class="menu-col">
           <button class="btn ghost small back" id="m-back">← Todos los juegos</button>
           <div class="brand">
-            <h1 class="sub-title">IMPERIOS</h1>
+            <h1 class="sub-title">${esc(G.name.toUpperCase())}</h1>
             <span class="drift-line"></span>
-            <p>Estrategia en tiempo real sobre islas que flotan y se mueven. De 2 a 20 jugadores en el navegador.</p>
+            <p>${esc(G.tagline)} ${esc(G.desc)}</p>
           </div>
           <div id="m-account"></div>
           <div class="actions">
-            <button class="btn primary" id="m-create">Crear partida <small>Eliges modo y facción</small></button>
+            <button class="btn primary" id="m-create">Crear partida <small>${createHint}</small></button>
             <div class="join-row"><input type="text" id="m-code" maxlength="4" placeholder="CÓDIGO" aria-label="Código de sala"><button class="btn" id="m-join">Unirse</button></div>
-            <button class="btn" id="m-solo">Practicar contra un bot <small>Partida rápida</small></button>
+            <button class="btn" id="m-solo">${kind === 'rts' ? 'Practicar contra un bot' : 'Jugar solo con bots'} <small>${soloHint}</small></button>
             <button class="btn ghost" id="m-lore">De qué va DERIVA <small>Historia</small></button>
             <button class="btn ghost" id="m-help">Cómo se juega <small>F1</small></button>
           </div>
@@ -281,8 +283,8 @@ const app = {
     };
     ui.querySelector('#m-lore').onclick = () => openHelp(ui, null, 0);
     ui.querySelector('#m-back').onclick = () => this.showHub();
-    ui.querySelector('#m-create').onclick = () => { saveName(); this.ensureName(); net.send({ t: 'createRoom', mode: 'normal' }); sfx('click'); };
-    ui.querySelector('#m-solo').onclick = () => { saveName(); this.ensureName(); this.soloPending = true; net.send({ t: 'createRoom', mode: 'rapida', public: false }); sfx('click'); };
+    ui.querySelector('#m-create').onclick = () => { saveName(); this.ensureName(); net.send({ t: 'createRoom', game: kind }); sfx('click'); };
+    ui.querySelector('#m-solo').onclick = () => { saveName(); this.ensureName(); this.soloPending = kind; net.send({ t: 'createRoom', game: kind, mode: kind === 'rts' ? 'rapida' : undefined, public: false }); sfx('click'); };
     const join = () => { saveName(); this.ensureName(); const c = ui.querySelector('#m-code').value.trim().toUpperCase(); if (c.length !== 4) { toast('El código tiene 4 caracteres'); return; } net.send({ t: 'joinRoom', code: c }); };
     ui.querySelector('#m-join').onclick = join;
     ui.querySelector('#m-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
@@ -347,9 +349,9 @@ const app = {
     }
     if (hint) hint.textContent = 'Partidas públicas en este servidor. Haz clic para unirte.';
     if (!this.rooms.length) { box.innerHTML = '<p class="hint" style="margin:0">Todavía no hay salas. Crea una y pásales el código a tus amigos.</p>'; return; }
-    box.innerHTML = this.rooms.filter((r) => !r.game || r.game === 'rts').map((r) => `<div class="room-item" data-code="${r.code}" tabindex="0" role="button">
+    box.innerHTML = this.rooms.filter((r) => (r.game || 'rts') === (this.menuKind || 'rts')).map((r) => `<div class="room-item" data-code="${r.code}" tabindex="0" role="button">
       <b>${esc(r.name)}</b><span class="code">${r.code}</span>
-      <span>${MODES[r.mode]?.name || r.mode} · ${r.players}/${r.max} jugadores${r.state !== 'lobby' ? ' · en curso' : ''}</span></div>`).join('');
+      <span>${GAME_DEFS[r.game || 'rts']?.modes[r.mode]?.name || r.mode} · ${r.players}/${r.max} jugadores${r.state !== 'lobby' ? ' · en curso' : ''}</span></div>`).join('');
     box.querySelectorAll('.room-item').forEach((el) => {
       const go = () => { this.ensureName(); net.send({ t: 'joinRoom', code: el.dataset.code }); };
       el.onclick = go;
@@ -361,19 +363,22 @@ const app = {
   showLobby() {
     this.screen = 'lobby';
     if (!this.backdrop) this.backdrop = new MenuBackdrop();
-    ui.innerHTML = `<div class="lobby">
+    this.garage?.dispose(); this.garage = null;
+    const kind = this.room?.kind || 'rts';
+    const G = GAME_DEFS[kind];
+    ui.innerHTML = `<div class="lobby" data-kind="${kind}" style="--acc:${G.color}">
       <div class="lobby-main">
         <div class="lobby-head">
-          <div><h2 id="l-name"></h2><span id="l-sub" style="color:var(--nube-3)"></span></div>
+          <div><span class="kicker">${esc(G.name)}</span><h2 id="l-name"></h2><span id="l-sub" style="color:var(--nube-3)"></span></div>
           <div class="room-code"><span>Código de sala (clic para copiar el enlace)</span><b id="l-code" title="Copiar enlace"></b></div>
         </div>
         <div class="modes" id="l-modes"></div>
         <div class="lobby-bar">
-          <div class="seg" id="l-teams"><button data-v="ffa">Todos contra todos</button><button data-v="teams">Por equipos</button></div>
+          ${kind === 'rts' ? `<div class="seg" id="l-teams"><button data-v="ffa">Todos contra todos</button><button data-v="teams">Por equipos</button></div>
           <select id="l-teamsn" aria-label="Número de equipos" title="Número de equipos"></select>
           <div class="seg" id="l-res" title="Recursos iniciales"><button data-v="normal">Recursos normales</button><button data-v="alto">Recursos altos</button></div>
           <label class="opt" title="Opcional. Desactivado: solo gana el último en pie (o el que tenga más Gloria si se acaba el tiempo). Los Faros siempre dan recursos."><input type="checkbox" id="l-faros"> Victoria también por Faros</label>
-          <label class="opt" title="Solo en todos contra todos: los jugadores pueden firmar y romper pactos durante la partida"><input type="checkbox" id="l-diplo"> Diplomacia libre</label>
+          <label class="opt" title="Solo en todos contra todos: los jugadores pueden firmar y romper pactos durante la partida"><input type="checkbox" id="l-diplo"> Diplomacia libre</label>` : '<span id="l-gopts" class="gopts"></span>'}
           <span class="grow"></span>
           <span id="l-host-tools"></span>
         </div>
@@ -400,23 +405,70 @@ const app = {
       const link = location.origin + location.pathname.replace(/[^/]*$/, '') + '#' + this.room.code;
       navigator.clipboard?.writeText(link).then(() => toast('Enlace copiado: ' + link, true), () => toast('Código: ' + this.room.code, true));
     };
-    ui.querySelector('#l-teams').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && this.isHost()) net.send({ t: 'roomCfg', teamsMode: b.dataset.v }); };
+    const lt = ui.querySelector('#l-teams');
+    if (lt) lt.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && this.isHost()) net.send({ t: 'roomCfg', teamsMode: b.dataset.v }); };
+    if (kind === 'race') this.garage = new BoatEditor(ui.querySelector('#l-fac'), () => this.sendLook());
     ui.querySelector('#l-chat').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { const t = e.target.value.trim(); if (t) net.send({ t: 'chat', text: t }); e.target.value = ''; }
     });
     this.renderLobby();
     this.renderChat();
     if (this.soloPending && this.isHost()) {
+      const kind = this.room.kind || 'rts';
       this.soloPending = false;
-      net.send({ t: 'addBot', difficulty: 'facil' });
+      if (kind === 'rts') net.send({ t: 'addBot', difficulty: 'facil' });
+      else { const mix = ['normal', 'facil', 'dificil', 'normal', 'experto', 'facil', 'dificil']; for (let i = 0; i < GAME_DEFS[kind].soloBots; i++) net.send({ t: 'addBot', difficulty: mix[i % mix.length] }); }
     }
+    if (this.room.kind === 'race') this.sendLook();
   },
 
   isHost() { return this.room && this.room.host === this.myId; },
 
+  sendLook() { if (this.room?.kind === 'race') net.send({ t: 'slot', look: loadLook() }); },
+
+  // sala de los juegos que no son Imperios: modos, opciones del juego, pilotos y bots
+  renderLobbyGeneric() {
+    const r = this.room, G = GAME_DEFS[r.kind];
+    const host = this.isHost();
+    const me = r.slots.find((s) => s.id === this.myId);
+    ui.querySelector('#l-name').textContent = r.name;
+    ui.querySelector('#l-sub').textContent = (r.public ? 'Sala pública' : 'Sala privada') + ' · ' + r.slots.length + '/' + MAX_PLAYERS + ' jugadores' + (r.state === 'ended' ? ' · la partida terminó' : '');
+    ui.querySelector('#l-code').textContent = r.code;
+    ui.querySelector('#l-modes').innerHTML = Object.values(G.modes).map((m) => `<button class="mode-card" data-m="${m.key}" aria-pressed="${r.mode === m.key}" ${host ? '' : 'disabled'}>
+      <h3>${esc(m.name)}</h3>${m.laps && m.laps < 99 ? `<span class="dur">${m.laps} ${m.laps === 1 ? 'vuelta' : 'vueltas'}</span>` : ''}<p>${esc(m.blurb)}</p></button>`).join('');
+    ui.querySelectorAll('.mode-card').forEach((b) => (b.onclick = () => host && net.send({ t: 'roomCfg', mode: b.dataset.m })));
+    const o = r.opts || {};
+    ui.querySelector('#l-gopts').innerHTML = Object.entries(G.options).map(([k, op]) => `<label class="opt" title="${esc(op.desc)}">${esc(op.name)}
+      <select data-opt="${k}" ${host ? '' : 'disabled'}>${op.values.map(([v, n]) => `<option value="${v}" ${o[k] === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`).join('');
+    ui.querySelectorAll('[data-opt]').forEach((s) => (s.onchange = () => net.send({ t: 'roomCfg', opts: { [s.dataset.opt]: s.value } })));
+    ui.querySelector('#l-host-tools').innerHTML = host ? Object.entries(BOT_LEVELS).map(([k, b]) => `<button class="btn small" data-bot="${k}" title="${esc(b.desc)}">+ Bot ${b.name.toLowerCase()}</button>`).join(' ') : '';
+    ui.querySelectorAll('[data-bot]').forEach((b) => (b.onclick = () => net.send({ t: 'addBot', difficulty: b.dataset.bot })));
+    const rows = r.slots.map((s) => `<div class="slot gslot" data-id="${s.id}">
+        <span class="sw" style="background:${PLAYER_COLORS[s.color].hex}"></span>
+        <span class="nm">${esc(s.name)}${s.id === r.host ? '<small>anfitrión</small>' : ''}${s.elo ? '<small>ELO ' + s.elo + '</small>' : ''}${s.bot ? `<small>bot ${(BOT_LEVELS[s.bot.difficulty]?.name || 'Normal').toLowerCase()}</small>` : ''}${!s.online ? '<small>desconectado</small>' : ''}</span>
+        ${s.bot && host ? `<select data-k="difficulty" aria-label="Dificultad del bot">${Object.entries(BOT_LEVELS).map(([k, b]) => `<option value="${k}" ${s.bot.difficulty === k ? 'selected' : ''}>${b.name}</option>`).join('')}</select>` : '<span></span>'}
+        <span class="rd ${s.ready || s.bot ? 'on' : ''}">${s.bot ? 'Listo' : s.id === r.host ? 'Anfitrión' : s.ready ? 'Listo' : 'Esperando'}</span>
+        ${host && s.id !== this.myId ? `<button class="btn small ghost" data-kick="${s.id}" aria-label="Quitar">✕</button>` : '<span></span>'}
+      </div>`);
+    if (r.slots.length < MAX_PLAYERS) rows.push(`<div class="slot empty"><span>Hueco libre: comparte el código <b style="color:var(--laton);font-style:normal">${r.code}</b> o añade un bot</span><span></span></div>`);
+    ui.querySelector('#l-slots').innerHTML = rows.join('');
+    ui.querySelectorAll('#l-slots select').forEach((sel) => (sel.onchange = () => net.send({ t: 'slot', bot: sel.closest('.slot').dataset.id, difficulty: sel.value })));
+    ui.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => net.send({ t: 'kick', id: b.dataset.kick })));
+    const readyBtn = ui.querySelector('#l-ready'), startBtn = ui.querySelector('#l-start');
+    readyBtn.style.display = host ? 'none' : '';
+    readyBtn.textContent = me?.ready ? 'Ya no estoy listo' : 'Estoy listo';
+    startBtn.style.display = host ? '' : 'none';
+    const notReady = r.slots.filter((s) => !s.bot && !s.ready && s.id !== r.host);
+    let status = r.slots.length < 2 ? 'Hacen falta al menos 2 jugadores (añade bots para jugar solo).' : notReady.length ? 'Esperando a: ' + notReady.map((s) => s.name).join(', ') : host ? 'Todo listo.' : 'Esperando a que el anfitrión empiece.';
+    if (r.state === 'ended') status = 'La partida ha terminado. Vuelve a la sala desde la pantalla de resultados.';
+    ui.querySelector('#l-status').textContent = status;
+    startBtn.disabled = r.slots.length < 2 || notReady.length > 0 || r.state === 'ended';
+  },
+
   renderLobby() {
     const r = this.room;
     if (!r || this.screen !== 'lobby') return;
+    if ((r.kind || 'rts') !== 'rts') { this.renderLobbyGeneric(); return; }
     const host = this.isHost();
     const me = r.slots.find((s) => s.id === this.myId);
     ui.querySelector('#l-name').textContent = r.name;
@@ -526,7 +578,8 @@ const app = {
     ui.innerHTML = '';
     this.screen = 'game';
     try {
-      this.game = new GameClient({ stage, net, init, ui, toast });
+      this.game = init.kind === 'race' ? new RaceClient({ stage, net, init, ui, toast }) : new GameClient({ stage, net, init, ui, toast });
+      this.garage?.dispose(); this.garage = null;
     } catch (e) {
       console.error(e);
       toast('Error al iniciar la partida: ' + e.message);

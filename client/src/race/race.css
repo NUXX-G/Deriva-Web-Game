@@ -1,0 +1,91 @@
+/* =====================================================================
+   LA CORRIENTE
+   ===================================================================== */
+.kicker { display: block; font-family: var(--display); letter-spacing: 0.24em; text-transform: uppercase; font-size: 12px; color: var(--acc, var(--laton)); margin-bottom: 2px; }
+.gopts { display: inline-flex; flex-wrap: wrap; gap: 14px; }
+.gopts .opt { gap: 8px; }
+.slot.gslot { grid-template-columns: 14px 1fr 150px 70px 44px; }
+.lobby[data-kind="race"] .faction-info { padding: 14px; }
+.garage-view { width: 100%; height: auto; aspect-ratio: 56 / 30; border-radius: 12px; background: radial-gradient(ellipse at 50% 70%, rgba(111, 240, 230, 0.22), rgba(10, 14, 32, 0.4)); display: block; margin: 8px 0 4px; }
+.garage { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; padding-right: 4px; }
+.garage .g-label { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--nube-3); margin-top: 6px; }
+.garage .hulls { display: grid; gap: 6px; }
+.garage .hull { text-align: left; border: 1px solid rgba(185, 193, 217, 0.18); background: rgba(255, 255, 255, 0.03); color: var(--nube); border-radius: 10px; padding: 8px 10px; cursor: pointer; display: grid; gap: 3px; font: inherit; }
+.garage .hull.on { border-color: #6ff0e6; background: rgba(111, 240, 230, 0.08); box-shadow: inset 0 0 0 1px #6ff0e6; }
+.garage .hull small { color: var(--nube-2); font-size: 12px; line-height: 1.35; }
+.garage .bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
+.garage .bars i { font-style: normal; font-size: 10.5px; color: var(--nube-3); position: relative; padding-top: 7px; }
+.garage .bars i::before { content: ""; position: absolute; top: 0; left: 0; height: 4px; width: 100%; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.garage .bars i::after { content: ""; position: absolute; top: 0; left: 0; height: 4px; width: var(--w); border-radius: 2px; background: #6ff0e6; }
+.garage .sails button { font-size: 13px; padding: 6px 10px; }
+.garage .sw-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.garage .sw { width: 24px; height: 24px; border-radius: 7px; border: 2px solid rgba(255, 255, 255, 0.15); cursor: pointer; padding: 0; }
+.garage .sw.on { border-color: #fff; box-shadow: 0 0 0 2px #6ff0e6; }
+
+.race-hud { position: absolute; inset: 0; pointer-events: none; font-family: var(--display); color: #fff; text-shadow: 0 2px 10px rgba(0, 10, 30, 0.6); }
+.race-hud .rh-pos { position: absolute; top: 18px; left: 24px; display: flex; align-items: baseline; gap: 6px; }
+.race-hud .rh-pos b { font-size: 86px; line-height: 0.9; font-weight: 700; letter-spacing: -0.02em; color: #fff; text-shadow: 0 0 22px rgba(111, 240, 230, 0.8), 0 3px 0 rgba(10, 30, 60, 0.6); }
+.race-hud .rh-pos small { font-size: 26px; color: rgba(255, 255, 255, 0.7); }
+.race-hud .rh-lap { position: absolute; top: 112px; left: 28px; display: flex; flex-direction: column; gap: 2px; font-size: 20px; letter-spacing: 0.06em; }
+.race-hud .rh-lap #r-lap { font-size: 24px; color: #6ff0e6; text-transform: uppercase; }
+.race-hud .rh-lap .dim { font-size: 15px; color: rgba(255, 255, 255, 0.65); }
+.race-hud .rh-board { position: absolute; top: 244px; left: 24px; margin: 0; padding: 0; list-style: none; font-family: var(--ui); font-size: 13.5px; display: flex; flex-direction: column; gap: 3px; }
+.race-hud .rh-board li { display: flex; align-items: center; gap: 7px; padding: 2px 10px 2px 4px; border-radius: 6px; background: rgba(10, 16, 40, 0.42); min-width: 170px; }
+.race-hud .rh-board li span { width: 20px; text-align: right; font-weight: 700; color: rgba(255, 255, 255, 0.75); }
+.race-hud .rh-board li i { width: 9px; height: 9px; border-radius: 3px; }
+.race-hud .rh-board li.me { background: rgba(111, 240, 230, 0.28); }
+.race-hud .rh-board li.out { opacity: 0.45; text-decoration: line-through; }
+.race-hud .rh-board li small { margin-left: auto; color: #ffd36b; }
+.race-hud .rh-mini { position: absolute; top: 14px; right: 14px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(20, 30, 60, 0.55), rgba(20, 30, 60, 0.15) 70%, transparent 72%); }
+.race-hud .rh-center { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); text-align: center; font-size: 46px; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+.race-hud .rh-center .gold { color: #ffd36b; }
+.race-hud .rh-center .warn { color: #ff6b5e; }
+.race-hud .rh-center .count { font-size: 180px; line-height: 1; color: #fff; text-shadow: 0 0 40px rgba(111, 240, 230, 0.9); }
+.race-hud .rh-center.pop > div { animation: rpop 0.5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes rpop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.race-hud .rh-msgs { position: absolute; top: 40%; right: 24px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; font-family: var(--ui); font-size: 14px; }
+.race-hud .rh-msgs div { background: rgba(10, 16, 40, 0.5); padding: 3px 10px; border-radius: 6px; }
+.race-hud .rh-elim { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); font-size: 20px; letter-spacing: 0.06em; }
+.race-hud .rh-elim.warn { color: #ff6b5e; animation: rblink 0.5s infinite alternate; }
+@keyframes rblink { to { opacity: 0.4; } }
+.race-hud .rh-speed { position: absolute; right: 34px; bottom: 30px; text-align: right; }
+.race-hud .rh-speed b { font-size: 92px; line-height: 0.9; font-weight: 700; font-variant-numeric: tabular-nums; }
+.race-hud .rh-speed small { display: block; font-size: 18px; letter-spacing: 0.2em; color: rgba(255, 255, 255, 0.7); }
+.race-hud .rh-boost { position: relative; margin-top: 10px; width: 300px; height: 18px; border-radius: 9px; background: rgba(10, 16, 40, 0.55); border: 1px solid rgba(111, 240, 230, 0.5); overflow: hidden; margin-left: auto; }
+.race-hud .rh-boost i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2ad0c8, #9ffcf4, #fff); box-shadow: 0 0 18px #6ff0e6; transition: width 0.1s; }
+.race-hud .rh-boost span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; letter-spacing: 0.4em; color: rgba(0, 20, 30, 0.75); }
+.race-hud .rh-boost.full { animation: rglow 0.6s infinite alternate; }
+.race-hud .rh-boost.on i { background: linear-gradient(90deg, #ff8a5a, #ffd36b, #fff); box-shadow: 0 0 24px #ffb347; }
+@keyframes rglow { to { box-shadow: 0 0 22px #6ff0e6; } }
+.race-hud .rh-help { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); font-family: var(--ui); font-size: 13px; background: rgba(10, 16, 40, 0.55); padding: 6px 14px; border-radius: 8px; transition: opacity 1s; white-space: nowrap; }
+.race-hud .rh-help b { color: #6ff0e6; }
+.race-hud .rh-help.fade { opacity: 0; }
+.race-hud .rh-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rtags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rtag { position: absolute; left: 0; top: 0; font: 600 12px var(--ui); color: #fff; background: rgba(10, 16, 40, 0.55); padding: 2px 8px 2px 6px; border-radius: 6px; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+.rtag i { width: 8px; height: 8px; border-radius: 2px; }
+.race-end tr.me td { color: #6ff0e6; }
+@media (max-width: 900px) { .race-hud .rh-board { display: none; } .race-hud .rh-mini { width: 140px; height: 140px; } .race-hud .rh-pos b { font-size: 56px; } .race-hud .rh-speed b { font-size: 56px; } .race-hud .rh-boost { width: 200px; } }
+
+/* ---- derrape ---- */
+.race-hud .rh-lap .style { font-size: 16px; color: #ffd36b; letter-spacing: 0.08em; margin-top: 2px; }
+.race-hud .rh-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; mix-blend-mode: screen; }
+.race-hud .rh-drift { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 18px; border-radius: 40px; background: rgba(10, 16, 40, 0.5); border: 1px solid rgba(230, 255, 251, 0.35); opacity: 0; transition: opacity 0.2s; --tc: #e6fffb; }
+.race-hud .rh-drift.on { opacity: 1; }
+.race-hud .rh-drift[data-tier="1"] { --tc: #6ff0e6; border-color: #6ff0e6; box-shadow: 0 0 22px rgba(111, 240, 230, 0.45); }
+.race-hud .rh-drift[data-tier="2"] { --tc: #ffb347; border-color: #ffb347; box-shadow: 0 0 26px rgba(255, 179, 71, 0.55); }
+.race-hud .rh-drift[data-tier="3"] { --tc: #c07bff; border-color: #c07bff; box-shadow: 0 0 34px rgba(192, 123, 255, 0.7); animation: rglow3 0.3s infinite alternate; }
+@keyframes rglow3 { to { box-shadow: 0 0 46px rgba(192, 123, 255, 0.95); } }
+.race-hud .rh-drift .lbl { font-size: 13px; letter-spacing: 0.32em; color: var(--tc); }
+.race-hud .rh-drift .pips { display: flex; gap: 5px; }
+.race-hud .rh-drift .pips i { width: 26px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); transform: skewX(-20deg); }
+.race-hud .rh-drift .pips i.on { background: var(--tc); box-shadow: 0 0 10px var(--tc); }
+.race-hud .rh-drift b { font-size: 28px; min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+.race-hud .rh-drift small { font-size: 20px; color: #ffd36b; min-width: 30px; }
+.race-hud .rh-dscore { position: absolute; left: 50%; bottom: 170px; transform: translateX(-50%); text-align: center; opacity: 0; display: flex; flex-direction: column; align-items: center; }
+.race-hud .rh-dscore b { font-size: 44px; color: #ffd36b; text-shadow: 0 0 24px rgba(255, 211, 107, 0.7); }
+.race-hud .rh-dscore span { font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
+.race-hud .rh-dscore span i { font-style: normal; color: #ff8a5a; font-size: 24px; margin-left: 6px; }
+.race-hud .rh-dscore.fail b { color: #ff6b5e; text-shadow: 0 0 20px rgba(255, 107, 94, 0.7); }
+.race-hud .rh-dpop { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 34px; font-weight: 700; letter-spacing: 0.18em; opacity: 0; white-space: nowrap; text-shadow: 0 0 30px currentColor; }
+@media (max-width: 900px) { .race-hud .rh-drift { bottom: 96px; } .race-hud .rh-dscore b { font-size: 30px; } }
