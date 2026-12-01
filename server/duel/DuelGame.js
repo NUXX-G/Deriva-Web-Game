@@ -164,30 +164,29 @@ export class DuelGame {
     p.budget = Math.min(vmax * 0.6 + p.kbBonus, (p.budget ?? 0) + vmax * Math.max(0, now - (p.lastUpdate ?? now)) + p.kbBonus);
     p.kbBonus = 0;
     p.lastUpdate = now;
-    const x = num(c.x, m.x), y = num(c.y, m.y), z = num(c.z, m.z);
-    const dx = x - m.x, dy = y - m.y, dz = z - m.z;
+    let x = num(c.x, m.x), y = num(c.y, m.y), z = num(c.z, m.z);
+    let dx = x - m.x, dy = y - m.y, dz = z - m.z;
     const d = Math.hypot(dx, dy, dz);
+    let over = false;
     if (d > p.budget + 0.05) {
-      // demasiado rápido: se avanza solo lo permitido y se corrige al cliente
+      // demasiado rápido: se avanza solo lo permitido (y esa posición también se valida)
       const k = p.budget / d;
-      m.x += dx * k; m.y += dy * k; m.z += dz * k;
-      p.budget = 0;
-      if (now - (p.fixT || 0) > 0.25) { p.fixT = now; this.notify(p.id, { k: 'fix', x: round2(m.x), y: round2(m.y), z: round2(m.z) }); }
-    } else {
-      const fl0 = c.f | 0, h = fl0 & 1 ? MV.H_CROUCH : MV.H;
-      // no se puede estar dentro de una caja
-      if (!freeAt(this.map, x, y + 0.03, z, h - 0.06)) { this.fix(p); p.budget -= d; }
-      else {
-        // altura ganada desde el último apoyo: salto, plataformas, propulsor y empujones tienen su margen
-        const onGround = rayMap(this.map, x, y + 0.1, z, 0, -1, 0, 0.35) < 0.35;
-        if (onGround) { p.rise = 0; p.riseBonus = 0; }
-        else if (dy > 0) p.rise = (p.rise || 0) + dy;
-        for (const pad of this.map.pads) if (Math.abs(m.x - pad.x) < pad.r + 0.6 && Math.abs(m.z - pad.z) < pad.r + 0.6 && Math.abs(m.y - pad.y) < 1) p.riseBonus = Math.max(p.riseBonus || 0, (pad.v[1] * pad.v[1]) / (2 * MV.G) + 1);
-        if ((p.rise || 0) > 1.9 + (p.riseBonus || 0)) { this.fix(p); }
-        else { m.x = x; m.y = y; m.z = z; }
-        p.budget -= d;
-      }
+      dx *= k; dy *= k; dz *= k; x = m.x + dx; y = m.y + dy; z = m.z + dz;
+      over = true;
     }
+    p.budget = Math.max(0, p.budget - Math.min(d, p.budget));
+    const h = (c.f | 0) & 1 ? MV.H_CROUCH : MV.H;
+    let ok = freeAt(this.map, x, y + 0.03, z, h - 0.06); // no se puede estar dentro de una caja
+    if (ok) {
+      // altura ganada desde el último apoyo: salto, plataformas, propulsor y empujones tienen su margen
+      for (const pad of this.map.pads) if (Math.abs(m.x - pad.x) < pad.r + 0.6 && Math.abs(m.z - pad.z) < pad.r + 0.6 && Math.abs(m.y - pad.y) < 1) p.riseBonus = Math.max(p.riseBonus || 0, (pad.v[1] * pad.v[1]) / (2 * MV.G) + 1);
+      const onGround = rayMap(this.map, x, y + 0.1, z, 0, -1, 0, 0.35) < 0.35;
+      const rise = onGround ? 0 : (p.rise || 0) + Math.max(0, dy);
+      if (rise > 1.9 + (p.riseBonus || 0)) ok = false;
+      else { p.rise = rise; if (onGround) p.riseBonus = 0; }
+    }
+    if (ok) { m.x = x; m.y = y; m.z = z; }
+    if (!ok || over) this.fix(p);
     m.vx = clampV(num(c.vx, 0)); m.vy = clampV(num(c.vy, 0)); m.vz = clampV(num(c.vz, 0));
     m.yaw = num(c.yaw, m.yaw); m.pitch = clampP(num(c.pitch, m.pitch));
     const fl = c.f | 0;
