@@ -6,6 +6,7 @@
 //  - Cristales que dan turbo, islas flotantes con árboles y el Gran Faro
 // =====================================================================
 import * as THREE from 'three';
+import { ITEMS } from '../../../shared/race/items.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frameAt } from '../../../shared/race/track.js';
 import { treeGeo } from '../game/models.js';
@@ -81,9 +82,10 @@ export class TrackView {
     this.buildPads();
     this.buildJumps();
     this.buildCrystals();
+    this.buildBoxes();
     this.buildIslands();
     this.buildLandmarks();
-    this.theme = buildTheme(track.key, this.group, track);
+    this.theme = buildTheme(track.theme || track.key, this.group, track);
   }
 
   // ---------------- cinta ----------------
@@ -240,7 +242,7 @@ export class TrackView {
     });
     this.fallMat = fallMat;
     const rampMat = new THREE.MeshStandardMaterial({ color: '#e8e2cf', emissive: '#6ff0e6', emissiveIntensity: 0.35, roughness: 0.4, flatShading: true });
-    for (const j of t.jumps) {
+    for (const j of [...t.jumps, ...(t.kickers || [])]) {
       // rampa: cuña sobre la cinta
       frameAt(t, j.s + j.ramp / 2, fr);
       const ramp = new THREE.Mesh(new THREE.BoxGeometry(j.ramp, 0.5, fr.w * 0.92), rampMat);
@@ -249,8 +251,8 @@ export class TrackView {
       ramp.rotateZ(0.05);
       ramp.position.set(fr.px + fr.ux * 0.1, fr.py + fr.uy * 0.1, fr.pz + fr.uz * 0.1);
       this.group.add(ramp);
-      // cascadas a ambos lados del hueco
-      for (const end of [j.s + j.ramp, j.s + j.ramp + j.gap]) {
+      // cascadas a ambos lados del hueco (las lomas no tienen hueco)
+      for (const end of j.kicker ? [] : [j.s + j.ramp, j.s + j.ramp + j.gap]) {
         frameAt(t, end, fr);
         const fall = new THREE.Mesh(new THREE.PlaneGeometry(fr.w, 80, 1, 1), fallMat);
         const rh = new THREE.Vector3(fr.rx, 0, fr.rz).normalize();
@@ -267,6 +269,54 @@ export class TrackView {
         this.group.add(p);
       }
     }
+  }
+
+  // ---------------- cajas de objetos y objetos lanzados ----------------
+  buildBoxes() {
+    const t = this.t, fr = {};
+    const boxes = t.boxes || [];
+    const geo = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+    const mat = new THREE.MeshStandardMaterial({ color: '#ffe7a0', emissive: '#ffb347', emissiveIntensity: 0.9, roughness: 0.25, metalness: 0.2, transparent: true, opacity: 0.85 });
+    this.boxMesh = new THREE.InstancedMesh(geo, mat, Math.max(1, boxes.length));
+    this.boxMesh.frustumCulled = false;
+    this.boxPos = boxes.map((bx) => { frameAt(t, bx.s, fr); return new THREE.Vector3(fr.px + fr.rx * bx.l + fr.ux * 1.4, fr.py + fr.ry * bx.l + fr.uy * 1.4, fr.pz + fr.rz * bx.l + fr.uz * 1.4); });
+    this.boxScale = boxes.map(() => 1);
+    this.group.add(this.boxMesh);
+    // signo de interrogación de éter dentro de cada caja (halo)
+    this.boxHalo = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: '#6ff0e6', toneMapped: false }), Math.max(1, boxes.length));
+    this.boxHalo.frustumCulled = false; this.group.add(this.boxHalo);
+    this.itemMeshes = new Map();
+  }
+  updateItems(dt, taken, projs) {
+    if (!this.boxMesh) return;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), e = new THREE.Euler();
+    this.boxPos.forEach((p, i) => {
+      const want = taken?.has(i) ? 0.01 : 1;
+      this.boxScale[i] += (want - this.boxScale[i]) * Math.min(1, dt * (want > 0.5 ? 3 : 12));
+      e.set(this.time * 0.9 + i, this.time * 1.3 + i * 0.7, 0); q.setFromEuler(e);
+      const s = this.boxScale[i] * (1 + Math.sin(this.time * 4 + i) * 0.05);
+      m.compose(p, q, sc.set(s, s, s)); this.boxMesh.setMatrixAt(i, m);
+      e.set(0, -this.time * 2, 0); q.setFromEuler(e); m.compose(p, q, sc.set(s, s * 1.4, s)); this.boxHalo.setMatrixAt(i, m);
+    });
+    this.boxMesh.instanceMatrix.needsUpdate = true; this.boxHalo.instanceMatrix.needsUpdate = true;
+    // objetos en la pista
+    const seen = new Set(), fr = {};
+    for (const [id, it, s, l] of projs || []) {
+      seen.add(id);
+      let o = this.itemMeshes.get(id);
+      if (!o) {
+        const key = ITEMS[it]?.key, col = ITEMS[it]?.color || '#fff';
+        const geo = key === 'mina' ? new THREE.IcosahedronGeometry(0.7, 0) : new THREE.ConeGeometry(0.35, 1.6, 6).rotateX(Math.PI / 2);
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, toneMapped: false }));
+        o = { mesh, s, l, key }; this.itemMeshes.set(id, o); this.group.add(mesh);
+      }
+      o.s += (s - o.s) * Math.min(1, dt * 12); o.l += (l - o.l) * Math.min(1, dt * 12);
+      frameAt(this.t, o.s, fr);
+      o.mesh.position.set(fr.px + fr.rx * o.l + fr.ux * 1.0, fr.py + fr.ry * o.l + fr.uy * 1.0, fr.pz + fr.rz * o.l + fr.uz * 1.0);
+      if (o.key === 'mina') { o.mesh.rotation.y += dt * 2; o.mesh.scale.setScalar(1 + Math.sin(this.time * 8) * 0.12); }
+      else o.mesh.lookAt(o.mesh.position.x + fr.tx, o.mesh.position.y + fr.ty, o.mesh.position.z + fr.tz);
+    }
+    for (const [id, o] of this.itemMeshes) if (!seen.has(id)) { this.group.remove(o.mesh); o.mesh.geometry.dispose(); o.mesh.material.dispose(); this.itemMeshes.delete(id); }
   }
 
   // ---------------- cristales de turbo ----------------

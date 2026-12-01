@@ -31,17 +31,18 @@ export const GAMES = {
     },
     defaultMode: 'carrera',
     options: {
-      track: { name: 'Circuito', desc: 'Cada circuito tiene su trazado, sus saltos y sus atajos.', values: [['anillo', 'Anillo de los Faros'], ['canon', 'Cañón de la Forja'], ['espesura', 'Raíces de la Espesura'], ['cumbres', 'Cumbres de los Alados'], ['azar', 'Corriente al azar']], def: 'anillo' },
+      track: { name: 'Circuito', desc: 'Cada circuito tiene su trazado, sus saltos y sus atajos.', values: [['anillo', 'Anillo de los Faros'], ['canon', 'Cañón de la Forja'], ['espesura', 'Raíces de la Espesura'], ['cumbres', 'Cumbres de los Alados'], ['cascadas', 'Cascadas de Éter'], ['vertigo', 'Espiral del Vértigo'], ['fundicion', 'Fundición Negra'], ['archipielago', 'Gran Vuelta del Archipiélago'], ['tormenta', 'Ojo de la Tormenta'], ['azar', 'Corriente al azar']], def: 'anillo' },
+      items: { name: 'Objetos', desc: 'Cajas de éter con objetos para lanzar (arpones, minas, rayos…).', values: [['on', 'Con objetos'], ['off', 'Carrera limpia']], def: 'on' },
       collisions: { name: 'Embestidas', desc: 'Si están activadas, los veleros chocan y se pueden tirar al abismo.', values: [['on', 'Activadas'], ['off', 'Fantasmas (sin choques)']], def: 'on' },
     },
-    defaultOpts: { track: 'anillo', collisions: 'on' },
+    defaultOpts: { track: 'anillo', collisions: 'on', items: 'on' },
     soloBots: 5,
   },
   coop: {
     key: 'coop', name: 'Expedición', genre: 'Roguelike cooperativo', color: '#9be36f', ready: true,
     players: [2, 20], teams: false, factions: true,
     tagline: 'Más allá de los Faros, las islas no tienen nombre.',
-    desc: 'Cruzad islas generadas al azar, encended los Faros rotos, venced a sus guardianes y elegid mejoras hasta plantaros ante el Titán Errante. Si alguien cae, levantadlo: solo se pierde si caéis todos.',
+    desc: 'Sobrevivid a hordas que no paran de crecer: tus armas disparan solas, tú te mueves, recoges éter y al subir de nivel eliges armas y mejoras hasta tener una combinación rota. Guardianes en cada isla y el Titán Errante al final.',
     modes: { expedicion: { key: 'expedicion', name: 'Expedición', blurb: 'Una cadena de islas hasta el Titán Errante. Tu facción elige tu héroe.' } },
     defaultMode: 'expedicion',
     options: {

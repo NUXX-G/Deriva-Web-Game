@@ -13,7 +13,13 @@ export const TRACKS = {
   anillo: { name: 'Anillo de los Faros', seed: 1101, radius: 410, wobble: 0.22, height: 34, pts: 14, width: 26, narrow: 0.15, jumps: 2, pads: 6, lore: 'La ruta clásica alrededor de los Faros del centro. Ancha, rápida y con curvas largas para derrapar.' },
   canon: { name: 'Cañón de la Forja', seed: 2207, radius: 360, wobble: 0.38, height: 46, pts: 18, width: 22, narrow: 0.35, jumps: 3, pads: 5, lore: 'Entre las islas mineras de la Forja: curvas cerradas, pasos estrechos y saltos sobre las chimeneas.' },
   espesura: { name: 'Raíces de la Espesura', seed: 3313, radius: 380, wobble: 0.34, height: 40, pts: 17, width: 24, narrow: 0.25, jumps: 4, pads: 5, lore: 'La Corriente atraviesa el bosque flotante. Eses enlazadas y saltos entre copas gigantes.' },
-  cumbres: { name: 'Cumbres de los Alados', seed: 4421, radius: 430, wobble: 0.26, height: 95, pts: 15, width: 25, narrow: 0.2, jumps: 3, pads: 7, lore: 'Subidas y caídas de vértigo junto a los santuarios de mármol. El turbo en las bajadas es pura fe.' },
+  cumbres: { name: 'Cumbres de los Alados', seed: 4421, radius: 430, wobble: 0.26, height: 95, pts: 15, width: 25, narrow: 0.2, jumps: 3, pads: 7, kickers: 2, lore: 'Subidas y caídas de vértigo junto a los santuarios de mármol. El turbo en las bajadas es pura fe.' },
+  // ---- segunda temporada: más saltos, rampas y trazados distintos (reutilizan los cuatro temas) ----
+  cascadas: { name: 'Cascadas de Éter', theme: 'espesura', seed: 5531, radius: 440, wobble: 0.3, height: 60, pts: 16, width: 25, narrow: 0.2, jumps: 6, pads: 7, kickers: 4, lore: 'La Corriente se despeña en cascadas: un salto tras otro sobre el vacío del bosque.' },
+  vertigo: { name: 'Espiral del Vértigo', theme: 'cumbres', seed: 6607, radius: 400, wobble: 0.24, height: 150, pts: 15, width: 24, narrow: 0.25, jumps: 4, pads: 8, kickers: 3, lore: 'Sube hasta los templos más altos y baja en picado. Quien frena en las bajadas, pierde.' },
+  fundicion: { name: 'Fundición Negra', theme: 'canon', seed: 7713, radius: 370, wobble: 0.45, height: 40, pts: 22, width: 21, narrow: 0.4, jumps: 4, pads: 6, kickers: 3, lore: 'El circuito más técnico de la Forja: horquillas, pasos estrechos y saltos entre hornos.' },
+  archipielago: { name: 'Gran Vuelta del Archipiélago', theme: 'anillo', seed: 8821, radius: 640, wobble: 0.28, height: 70, pts: 20, width: 26, narrow: 0.18, jumps: 6, pads: 10, kickers: 4, lore: 'La vuelta larga alrededor de todas las islas. Rectas para el turbo, saltos para el valor.' },
+  tormenta: { name: 'Ojo de la Tormenta', theme: 'canon', seed: 9931, radius: 330, wobble: 0.4, height: 55, pts: 17, width: 23, narrow: 0.3, jumps: 5, pads: 6, kickers: 5, lore: 'Un circuito corto y salvaje en el corazón de la tormenta: rampas por todas partes.' },
 };
 
 function rng(seed) {
@@ -131,7 +137,8 @@ function buildTrack(def, key, seed, smooth) {
   }
   // ---- saltos: rampa de 14 m y hueco después, en tramos casi rectos ----
   const jumps = [];
-  const straight = (i, len) => { for (let k = -20; k < len + 40; k++) if (Math.abs(K[(i + k + N) % N]) > 0.0035) return false; return true; };
+  // (80 m de recta tras la caída: se aterriza a toda velocidad y una curva justo después tiraba a todos)
+  const straight = (i, len) => { for (let k = -20; k < len + 80; k++) if (Math.abs(K[(i + k + N) % N]) > 0.0035) return false; return true; };
   for (let tries = 0; tries < 400 && jumps.length < def.jumps; tries++) {
     const i = Math.floor(R() * N);
     if (i < 140 || i > N - 120) continue; // lejos de la salida
@@ -144,6 +151,16 @@ function buildTrack(def, key, seed, smooth) {
     jumps.push({ s: i, ramp: 14, gap });
     for (let k = 0; k < 14; k++) F[(i + k) % N] |= 2;
     for (let k = 14; k < 14 + gap; k++) F[(i + k) % N] |= 1;
+  }
+  // ---- lomas: rampas sin hueco para volar un poco (bit 8) ----
+  const kickers = [];
+  for (let tries = 0; tries < 400 && kickers.length < (def.kickers || 0); tries++) {
+    const i = Math.floor(R() * N);
+    if (i < 160 || i > N - 80 || F[i] || F[(i + 10) % N]) continue;
+    if (jumps.some((jp) => Math.abs(jp.s - i) < 140) || kickers.some((kq) => Math.abs(kq.s - i) < 160)) continue;
+    if (!straight(i, 30)) continue;
+    kickers.push({ s: i, ramp: 10, gap: 0, kicker: true });
+    for (let k = 0; k < 10; k++) F[(i + k) % N] |= 8;
   }
   // ---- placas de turbo ----
   const pads = [];
@@ -161,6 +178,14 @@ function buildTrack(def, key, seed, smooth) {
     if (i < 40 || F[i] & 3 || crystals.some((c) => Math.abs(c.s - i) < 70 && c.row)) continue;
     const l0 = (R() - 0.5) * W[i] * 0.6, dl = (R() - 0.5) * 0.25;
     for (let k = 0; k < 5; k++) { const s = (i + k * 7) % N; if (F[s] & 1) break; crystals.push({ s, l: l0 + dl * k * 7, row: k === 0 }); }
+  }
+  // ---- cajas de objetos: filas que cruzan la pista ----
+  const boxes = [];
+  for (let k = 0; k < 4; k++) {
+    let i = Math.floor(((k + 0.55) / 4) * N);
+    for (let g = 0; g < 200 && (F[i] || F[(i + 4) % N]); g++) i = (i + 7) % N;
+    const n = W[i] > 23 ? 5 : 4;
+    for (let j = 0; j < n; j++) boxes.push({ s: i, l: ((j + 0.5) / n - 0.5) * W[i] * 0.78 });
   }
   // ---- arcos de control (8 por vuelta) ----
   const checkpoints = [];
@@ -189,7 +214,8 @@ function buildTrack(def, key, seed, smooth) {
   let minY = Infinity, maxY = -Infinity, kMax = 0;
   for (let i = 0; i < N; i++) { minY = Math.min(minY, P[i * 3 + 1]); maxY = Math.max(maxY, P[i * 3 + 1]); kMax = Math.max(kMax, Math.abs(K[i])); }
 
-  return { key: TRACKS[key] ? key : 'anillo', name: def.name, lore: def.lore, seed, L: N, P, T, R: Rt, U, K, W, F, jumps, pads, crystals, checkpoints, islands, minY, maxY, kMax };
+  const tkey = TRACKS[key] ? key : 'anillo';
+  return { key: tkey, theme: def.theme || tkey, name: def.name, lore: def.lore, seed, L: N, P, T, R: Rt, U, K, W, F, jumps, kickers, boxes, pads, crystals, checkpoints, islands, minY, maxY, kMax };
 }
 
 // ---------------- consultas ----------------

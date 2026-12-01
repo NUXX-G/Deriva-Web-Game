@@ -26,7 +26,7 @@ export const PHYS = {
   turboTop: 1.42, turboAccel: 2.2, turboUse: 0.42,
   driftGrip: 1.15, driftTurn: 1.55, driftCharge: 0.62,
   slipCharge: 0.16, slipTop: 1.07,
-  padBoost: 24, rampKick: 0.36,
+  padBoost: 24, rampKick: 0.3,
 };
 
 export function newBoat(s, l, hull = 0) {
@@ -140,7 +140,9 @@ export function stepBoat(b, inp, t, dt, env = {}) {
   const dr = Math.exp(-PHYS.drag * dt * (b.air ? 0.3 : 1) * (inp.thr > 0 ? 0.6 : 1.4));
   b.vs *= dr; b.vl *= dr;
   // ---- el marco gira con la pista ----
-  const a = -fr.k * b.vs * dt;
+  // en el aire el velero sigue la curva de la pista (arcade): si no, en un vuelo de 100 m
+  // una curva suave lo sacaba ~12 m por un lado y caía fuera
+  const a = b.air ? 0 : -fr.k * b.vs * dt;
   const ca = Math.cos(a), sa = Math.sin(a);
   const vs2 = b.vs * ca - b.vl * sa, vl2 = b.vs * sa + b.vl * ca;
   b.vs = vs2; b.vl = vl2;
@@ -163,10 +165,13 @@ export function stepBoat(b, inp, t, dt, env = {}) {
       }
     }
   }
-  const onRamp = (frameAt(t, s0, {}).f & 2) && !(f2.f & 2);
+  const f0 = frameAt(t, s0, {}).f;
+  const onRamp = (f0 & 2) && !(f2.f & 2);
   if (!b.air && onRamp && b.vs > 10) {
     b.air = true; b.vh = b.vs * PHYS.rampKick + 4; ev.push('ramp');
   }
+  // loma: un vuelo corto que cae otra vez sobre la cinta
+  if (!b.air && (f0 & 8) && !(f2.f & 8) && b.vs > 10) { b.air = true; b.vh = b.vs * 0.17 + 3; ev.push('ramp'); }
   // ---- vertical: vuelo y aterrizaje ----
   const half = f2.w / 2;
   if (b.air) {

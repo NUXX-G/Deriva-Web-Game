@@ -8,9 +8,10 @@
 import { GAMES } from '../../shared/games.js';
 import { generateTrack, TRACKS, frameAt, wrapS, dS } from '../../shared/race/track.js';
 import { HULLS, PHYS, RACE_DT, newBoat, stepBoat, shouldRespawn, respawn, collide } from '../../shared/race/boat.js';
+import { ITEMS, ITEM, rollItem, SPIN_T, SHIELD_T, INK_T, BOX_RESPAWN } from '../../shared/race/items.js';
 
 const COUNTDOWN = 4.5;
-const FINISH_GRACE = 30; // s para el resto tras el primero en llegar
+const FINISH_GRACE = 40; // s para el resto tras el primero en llegar
 const BOT_SKILL = {
   facil: { top: 0.8, line: 0.4, noise: 0.35, drift: 0, turbo: 0.5, react: 0.5 },
   normal: { top: 0.9, line: 0.65, noise: 0.2, drift: 0.4, turbo: 0.8, react: 0.75 },
@@ -31,6 +32,10 @@ export class RaceGame {
     this.trackKey = trackKey; this.trackSeed = tseed;
     this.track = generateTrack(trackKey, tseed);
     this.collisions = options.collisions !== 'off';
+    this.items = options.items !== 'off';
+    this.boxes = this.track.boxes.map(() => 0); // hora a la que reaparece cada caja (0 = disponible)
+    this.iprojs = []; this.nextIid = 1;
+    let rs = (seed >>> 0) || 7; this.R = () => ((rs = (rs * 1664525 + 1013904223) >>> 0) / 4294967296);
     this.laps = this.modeDef.laps;
     this.tick = 0; this.time = 0; this.over = false; this.winners = null;
     this.phase = 'count'; this.phaseT = COUNTDOWN;
@@ -46,7 +51,7 @@ export class RaceGame {
         id: p.id, name: p.name, color: p.color, team: i, bot: p.bot || null, account: p.account || null, faction: p.faction,
         look: { hull, sail: p.look?.sail ?? Math.floor(Math.random() * 3), c1: p.look?.c1 ?? (p.color % 16), c2: p.look?.c2 ?? ((p.color + 7) % 16), tr: p.look?.tr ?? (i % 8) },
         b, prog: -dS(t, s, 0) * -1, lastS: s, lap: 0, finished: false, finishT: 0, place: i + 1, eliminated: false,
-        stats: { kills: 0, place: 0, best: 0, lapT: 0 }, lapStart: 0, lastUpdate: 0, slot: i,
+        stats: { kills: 0, place: 0, best: 0, lapT: 0, hits: 0 }, lapStart: 0, lastUpdate: 0, slot: i, item: -1, shieldT: 0, spinT: 0,
       };
     });
     // progreso inicial negativo (estamos detrás de la línea)
@@ -66,6 +71,7 @@ export class RaceGame {
     const p = this.P.get(pid);
     if (!p || p.bot || !c || typeof c !== 'object') return;
     if (c.k === 'st') this.applyState(p, c);
+    else if (c.k === 'use') this.useItem(p);
     else if (c.k === 'fell') {
       // solo cuenta si el servidor vio a los dos barcos juntos hace poco y la víctima está cayendo
       const by = this.P.get(c.by);
@@ -143,6 +149,79 @@ export class RaceGame {
     if (by.bot) by.b.boost = Math.min(1, by.b.boost + 0.6);
   }
 
+  // ---------------- objetos ----------------
+  useItem(p) {
+    if (!this.items || p.item < 0 || this.phase !== 'race' || p.finished || p.eliminated) return;
+    const it = p.item; p.item = -1;
+    const key = ITEMS[it].key, b = p.b, t = this.track;
+    this.notifyAll({ k: 'iuse', s: p.slot, it });
+    if (key === 'seta') { if (p.bot) { b.mini = 1.4; b.vs += 14; } else this.notify(p.id, { k: 'iboost' }); }
+    else if (key === 'escudo') { p.shieldT = this.time + SHIELD_T; if (p.bot) b.boost = 1; else this.notify(p.id, { k: 'ishield', t: SHIELD_T }); }
+    else if (key === 'arpon') this.iprojs.push({ id: this.nextIid++, it, owner: p.id, s: wrapS(t, b.s + 4), l: b.l, v: Math.max(70, b.vs + 40), life: 3.2, age: 0 });
+    else if (key === 'buscador') {
+      const ahead = this.players.filter((q) => q !== p && !q.finished && !q.eliminated && q.prog > p.prog).sort((a, c) => a.prog - c.prog)[0];
+      this.iprojs.push({ id: this.nextIid++, it, owner: p.id, s: wrapS(t, b.s + 4), l: b.l, v: Math.max(80, b.vs + 45), life: 6, age: 0, target: ahead?.id });
+    }
+    else if (key === 'mina') this.iprojs.push({ id: this.nextIid++, it, owner: p.id, s: wrapS(t, b.s - 6), l: b.l, v: 0, life: 40, age: 0 });
+    else if (key === 'rayo') { for (const q of this.players) if (q !== p && !q.finished && !q.eliminated && q.place < p.place) this.hit(q, p, it, 0.6); }
+    else if (key === 'tinta') { for (const q of this.players) if (q !== p && !q.finished && q.place < p.place && !q.bot) this.notify(q.id, { k: 'ink', t: INK_T }); }
+  }
+
+  // un objeto le da a q: gira y pierde velocidad (salvo con escudo)
+  hit(q, by, it, power = 1) {
+    if (q.finished || q.eliminated) return false;
+    if (q.shieldT > this.time) { this.notifyAll({ k: 'iblock', v: q.slot }); return true; }
+    if (q.spinT > this.time) return false;
+    q.spinT = this.time + SPIN_T * power;
+    if (q.bot) { q.b.vs *= 1 - 0.6 * power; q.b.vl *= 0.3; q.b.drifting = false; }
+    else this.notify(q.id, { k: 'spin', p: power });
+    if (by && by !== q) by.stats.hits++;
+    this.notifyAll({ k: 'ihit', v: q.slot, by: by ? by.slot : -1, it });
+    return true;
+  }
+
+  stepItems(dt) {
+    if (!this.items) return;
+    const t = this.track;
+    // cajas: se cogen al pasar por encima
+    t.boxes.forEach((bx, i) => {
+      if (this.boxes[i] > this.time) return;
+      for (const p of this.players) {
+        if (p.item >= 0 || p.finished || p.eliminated || p.b.h > 2.5 || p.b.falling) continue;
+        if (Math.abs(dS(t, p.b.s, bx.s)) < 2.4 && Math.abs(p.b.l - bx.l) < 2.4) {
+          this.boxes[i] = this.time + BOX_RESPAWN;
+          const n = this.players.length;
+          p.item = rollItem(this.R, n > 1 ? (p.place - 1) / (n - 1) : 0);
+          this.notifyAll({ k: 'ibox', i, s: p.slot });
+          if (!p.bot) this.notify(p.id, { k: 'item', it: p.item });
+          break;
+        }
+      }
+    });
+    // proyectiles y minas (en coordenadas de pista)
+    for (const q of this.iprojs) {
+      q.age += dt; q.life -= dt;
+      if (q.v) {
+        const tg = q.target && this.P.get(q.target);
+        if (tg && !tg.finished) { q.l += Math.max(-14 * dt, Math.min(14 * dt, tg.b.l - q.l)); if (dS(t, q.s, tg.b.s) < 0) q.v = Math.max(q.v, tg.b.vs + 30); }
+        q.s = wrapS(t, q.s + q.v * dt);
+        const half = t.W[Math.floor(q.s) % t.L] / 2;
+        q.l = Math.max(-half + 0.5, Math.min(half - 0.5, q.l));
+      }
+      for (const p of this.players) {
+        if (p.finished || p.eliminated || p.b.falling) continue;
+        if (p.id === q.owner && q.age < (q.v ? 9 : 1.2)) continue;
+        if (Math.abs(dS(t, p.b.s, q.s)) < 2.6 && Math.abs(p.b.l - q.l) < 2.1 && p.b.h < 3) { this.hit(p, this.P.get(q.owner), q.it); q.life = 0; break; }
+      }
+    }
+    this.iprojs = this.iprojs.filter((q) => q.life > 0);
+    // con escudo, embestir hace girar al otro
+    for (const p of this.players) {
+      if (!(p.shieldT > this.time)) continue;
+      for (const q of this.players) if (q !== p && Math.abs(dS(t, p.b.s, q.b.s)) < 3 && Math.abs(p.b.l - q.b.l) < 2.4) this.hit(q, p, ITEM.escudo, 0.7);
+    }
+  }
+
   eliminate(p, why) {
     if (p.eliminated || p.finished) return;
     p.eliminated = true;
@@ -173,6 +252,7 @@ export class RaceGame {
     }
     // bots: misma física que los clientes, en pasos de 1/60
     for (const bot of this.bots) bot.update(dt);
+    this.stepItems(dt);
     // choques de los bots con todos (los humanos se resuelven en su navegador)
     if (this.collisions) {
       for (const bot of this.bots) {
@@ -218,7 +298,7 @@ export class RaceGame {
   // ---------------- red ----------------
   initFor(pid) {
     return {
-      kind: 'race', you: pid, mode: this.modeKey, laps: this.laps, track: this.trackKey, trackSeed: this.trackSeed ?? null, collisions: this.collisions,
+      kind: 'race', you: pid, mode: this.modeKey, laps: this.laps, track: this.trackKey, trackSeed: this.trackSeed ?? null, collisions: this.collisions, items: this.items,
       countdown: this.phaseT,
       players: this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, bot: !!p.bot, look: p.look, slot: p.slot, s: p.b.s, l: p.b.l })),
     };
@@ -232,6 +312,10 @@ export class RaceGame {
       b: this.players.map((p) => [p.slot, r1(p.b.s), r2(p.b.l), r2(p.b.h), r2(p.b.yaw), r1(p.b.vs), r1(p.b.vl), Math.round(p.b.boost * 100),
         (p.b.drift > 0.5 ? 1 : 0) | (p.b.turbo ? 2 : 0) | (p.b.air ? 4 : 0) | (p.b.falling ? 8 : 0) | (p.finished ? 16 : 0) | (p.eliminated ? 32 : 0),
         p.lap, p.place, p.stats.kills, (p.b.tier || 0) | (p.b.mini > 0 ? 4 : 0) | (p.b.ddir < 0 ? 8 : 0), Math.round(p.b.style || 0)]),
+      ip: this.iprojs.map((q) => [q.id, q.it, r1(q.s), r2(q.l)]),
+      ib: this.boxes.map((v, i) => (v > this.time ? i : -1)).filter((i) => i >= 0),
+      it: this.P.get(pid)?.item ?? -1,
+      sh: this.players.filter((p) => p.shieldT > this.time).map((p) => p.slot),
       ev: this.takeEvents(pid),
     };
   }
@@ -240,7 +324,7 @@ export class RaceGame {
     return {
       kind: 'race', winners: this.winners, time: this.time - COUNTDOWN, laps: this.laps, track: this.track.name,
       players: this.players.map((p) => ({ id: p.id, name: p.name, team: p.team, color: p.color, bot: !!p.bot, account: p.account, faction: p.faction,
-        stats: { kills: p.stats.kills, place: p.stats.place, style: Math.round(p.b.style || 0), best: Math.round(p.stats.best * 100) / 100, time: p.finished ? Math.round(p.finishT * 100) / 100 : null }, eliminated: p.eliminated })),
+        stats: { kills: p.stats.kills, hits: p.stats.hits, place: p.stats.place, style: Math.round(p.b.style || 0), best: Math.round(p.stats.best * 100) / 100, time: p.finished ? Math.round(p.finishT * 100) / 100 : null }, eliminated: p.eliminated })),
     };
   }
 }
@@ -263,7 +347,7 @@ class RaceBot {
     this.acc += dt;
     while (this.acc >= RACE_DT) {
       this.acc -= RACE_DT;
-      const inp = this.think();
+      const inp = p.spinT > g.time ? { thr: 0, brk: 0, steer: 0, drift: false, turbo: false } : this.think();
       // rebufo: alguien delante y cerca
       let slip = false;
       for (const q of g.players) { if (q === p) continue; const ds = dS(t, b.s, q.b.s); if (ds > 3 && ds < 22 && Math.abs(q.b.l - b.l) < 2.2) { slip = true; break; } }
@@ -277,7 +361,18 @@ class RaceBot {
       if (p.finished || p.eliminated) break;
     }
   }
+  useItems() {
+    const p = this.p, g = this.g, t = g.track, b = p.b;
+    if (p.item < 0 || (this.itemT = (this.itemT || 0) - RACE_DT) > 0) return;
+    this.itemT = 0.5 + Math.random();
+    const key = ITEMS[p.item].key;
+    const ahead = g.players.some((q) => q !== p && !q.finished && dS(t, b.s, q.b.s) > 5 && dS(t, b.s, q.b.s) < 45 && Math.abs(q.b.l - b.l) < 3);
+    const behind = g.players.some((q) => q !== p && dS(t, b.s, q.b.s) < -4 && dS(t, b.s, q.b.s) > -30);
+    const straight = Math.abs(frameAt(t, b.s + 30).k) < 0.004;
+    if ((key === 'arpon' && ahead) || (key === 'mina' && behind) || (key === 'seta' && straight) || ['buscador', 'escudo', 'rayo', 'tinta'].includes(key) || Math.random() < 0.05) g.useItem(p);
+  }
   think() {
+    this.useItems();
     const b = this.p.b, t = this.g.track, k = this.k;
     const speed = Math.max(0, b.vs);
     // mirar adelante: curvatura máxima en los próximos metros

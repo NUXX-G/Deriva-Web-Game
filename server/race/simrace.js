@@ -16,7 +16,8 @@ for (const track of Object.keys(TRACKS)) {
   }
   const done = g.players.filter((p) => p.finished).length;
   const style = g.players.reduce((s, p) => s + (p.b.style || 0), 0);
-  console.log(`${g.track.name}: ${done}/6 terminan · ${g.over ? 'carrera cerrada' : 'SIN CERRAR'} · estilo total ${Math.round(style)} · peor tick ${worst.toFixed(1)} ms`);
+  const hits = g.players.reduce((s, p) => s + p.stats.hits, 0);
+  console.log(`${g.track.name}: ${done}/6 terminan · impactos de objetos ${hits} · ${g.over ? 'carrera cerrada' : 'SIN CERRAR'} · estilo total ${Math.round(style)} · peor tick ${worst.toFixed(1)} ms`);
   if (!done || !g.over || worst > 40) ok = false;
 }
 process.exit(ok ? 0 : 1);

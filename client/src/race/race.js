@@ -15,6 +15,7 @@ import { boatGeometry, boatMaterial } from './boatmodel.js';
 import { settings } from '../game/scene.js';
 import { sfx, audioOut } from '../game/audio.js';
 import { GameLock, activePad, isTouchDevice, pauseMenu } from '../game/lock.js';
+import { ITEMS, SPIN_T } from '../../../shared/race/items.js';
 import './race.css';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,7 +45,7 @@ export class RaceClient {
       bloom: stage.bloom ? [stage.bloom.strength, stage.bloom.threshold, stage.bloom.radius] : null, exposure: stage.renderer.toneMappingExposure,
     };
     // luz propia de cada circuito (atardecer, ocaso de forja, bosque dorado, mediodía en las cumbres)
-    applyThemeLight(t.key, stage);
+    applyThemeLight(t.theme || t.key, stage);
     if (stage.bloom) { stage.bloom.strength = 0.6; stage.bloom.threshold = 0.9; stage.bloom.radius = 0.55; }
     stage.renderer.toneMappingExposure = 1.0;
     stage.camera.far = 3000; stage.camera.near = 0.3;
@@ -106,7 +107,9 @@ export class RaceClient {
       <div class="rh-speed"><b id="r-kmh">0</b><small>km/h</small>
         <div class="rh-boost"><i id="r-boost"></i><span>TURBO</span></div>
       </div>
-      <div class="rh-help" id="r-help"><b>W</b> / <b>↑</b> velas · <b>S</b> frenar · <b>A D</b> timón · <b>Espacio</b> + timón: derrapar (mantén para cargar, suelta = mini-turbo) · <b>Mayús</b> turbo · <b>R</b> reaparecer · <b>C</b> cámara · mando compatible</div>
+      <div class="rh-item" id="r-item"><i id="r-iic"></i><small id="r-iname"></small><b>E</b></div>
+      <div class="rh-ink" id="r-ink"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="rh-help" id="r-help"><b>W</b> / <b>↑</b> velas · <b>S</b> frenar · <b>A D</b> timón · <b>Espacio</b> + timón: derrapar (mantén para cargar, suelta = mini-turbo) · <b>Mayús</b> turbo · <b>E</b> usar objeto · <b>R</b> reaparecer · <b>C</b> cámara · mando compatible</div>
       <canvas class="rh-lines" id="r-lines"></canvas>
       <div class="rh-touch" id="r-touch">
         <div class="rt-stick" id="rt-stick"><i id="rt-knob"></i></div>
@@ -116,6 +119,7 @@ export class RaceClient {
           <button data-t="brk" class="rt-brk">FRENO</button>
           <button data-t="cam" class="rt-small">CÁM</button>
           <button data-t="resp" class="rt-small">↺</button>
+          <button data-t="item" class="rt-small rt-item">OBJ</button>
         </div>
       </div>`;
     this.ui.appendChild(el);
@@ -165,6 +169,7 @@ export class RaceClient {
         if (!this.ended) this.lock.request();
         this.keys.add(k);
         if (k === 'c') this.camMode = (this.camMode + 1) % 3;
+        if (k === 'e' || k === 'q') this.useItem();
         if (k === 'r' && this.phase === 1 && !this.finished) this.forceRespawn();
         if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
       },
@@ -207,6 +212,7 @@ export class RaceClient {
           const k = btn.dataset.t;
           btn.classList.add('on');
           if (k === 'cam') this.camMode = (this.camMode + 1) % 3;
+          else if (k === 'item') this.useItem();
           else if (k === 'resp') { if (this.phase === 1 && !this.finished) this.forceRespawn(); }
           else this.touch[k] = true;
           btn._tid = t.identifier; used = true;
@@ -269,6 +275,8 @@ export class RaceClient {
       if (gp.buttons[0]?.pressed) turbo = true;
       if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) drift = true;
       if (gp.buttons[3]?.pressed && !this.padY) this.camMode = (this.camMode + 1) % 3;
+      if (gp.buttons[1]?.pressed && !this.padB) this.useItem();
+      this.padB = gp.buttons[1]?.pressed;
       this.padY = gp.buttons[3]?.pressed;
       break;
     }
@@ -310,6 +318,7 @@ export class RaceClient {
       bt.snaps.push({ t: now, st });
       if (bt.snaps.length > 12) bt.snaps.shift();
     }
+    this.item = m.it ?? -1; this.iprojs = m.ip || []; this.boxTaken = new Set(m.ib || []); this.shielded = new Set(m.sh || []);
     for (const ev of m.ev || []) this.onEvent(ev);
   }
 
@@ -329,11 +338,20 @@ export class RaceClient {
       if (by?.me) { this.flash('¡EMBESTIDA! ' + (v?.name || '') + ' al abismo', true); this.b.boost = 1; sfx('takedown'); this.shake = 0.6; }
       else if (v?.me) this.flash((by?.name || 'Alguien') + ' te ha embestido');
       else this.note((by?.name || '?') + ' ha embestido a ' + (v?.name || '?'));
+    } else if (ev.k === 'item') { sfx('pick', 0.3); this.flash(ITEMS[ev.it].icon + ' ' + ITEMS[ev.it].name + ' · E para usar');
+    } else if (ev.k === 'iboost') { this.b.mini = 1.4; this.b.vs += 14; sfx('turbo', 0.4); this.shake = Math.max(this.shake, 0.3);
+    } else if (ev.k === 'ishield') { this.b.boost = 1; sfx('ability', 0.3); this.flash('¡Escudo de faro!', true, 1500);
+    } else if (ev.k === 'spin') { const p = ev.p || 1; this.spinT = SPIN_T * p; this.b.vs *= 1 - 0.6 * p; this.b.vl *= 0.3; this.b.drifting = false; this.shake = 0.6; sfx('bump', 0.4); this.flash('¡Te han dado!');
+    } else if (ev.k === 'ink') { const el = this.$('r-ink'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); clearTimeout(this._ink); this._ink = setTimeout(() => el.classList.remove('on'), ev.t * 1000); sfx('splash', 0.3);
+    } else if (ev.k === 'ihit') { const v = this.boats.find((b) => b.slot === ev.v), by = this.boats.find((b) => b.slot === ev.by); if (v) { v.spin = SPIN_T; this.particles.burst(this.worldPos(v.st), 18, ITEMS[ev.it]?.color || '#fff', 8, 0.5); } if (by?.me && !v?.me) this.flash('¡Le has dado a ' + (v?.name || '?') + '!', true, 1400); else if (!v?.me) this.note((by?.name || '¿?') + ' ' + ITEMS[ev.it].icon + ' ' + (v?.name || '?'));
+    } else if (ev.k === 'iblock') { const v = this.boats.find((b) => b.slot === ev.v); if (v) this.particles.burst(this.worldPos(v.st), 12, '#ffd36b', 6, 0.4);
+    } else if (ev.k === 'iuse') { const u = this.boats.find((b) => b.slot === ev.s); if (u && !u.me && ITEMS[ev.it].key === 'rayo') { this.flash('ϟ ' + u.name + ' ha llamado al rayo'); this.shake = 0.4; }
     } else if (ev.k === 'msg') {
       if (ev.big) this.flash(ev.text); else this.note(ev.text);
     }
   }
 
+  useItem() { if (this.item >= 0 && this.phase === 1 && !this.finished && !this.out) { this.net.send({ t: 'cmd', c: { k: 'use' } }); this.item = -1; } }
   onChat(m) { this.note((m.from || '') + ': ' + m.text); }
   sendState() {
     const b = this.b;
@@ -370,7 +388,8 @@ export class RaceClient {
   frame(dt) {
     this.time += dt;
     const t = this.track, b = this.b;
-    const inp = this.phase === 1 && !this.out ? this.readInput(dt) : { thr: 0, brk: 0, steer: 0, drift: false, turbo: false };
+    let inp = this.phase === 1 && !this.out ? this.readInput(dt) : { thr: 0, brk: 0, steer: 0, drift: false, turbo: false };
+    if (this.spinT > 0) { this.spinT -= dt; inp = { thr: 0, brk: 0, steer: 0, drift: false, turbo: false }; }
     if (this.finished && this.phase === 1) { inp.thr = 0.6; inp.turbo = false; }
     // cuenta atrás
     if (this.phase === 0) {
@@ -414,6 +433,7 @@ export class RaceClient {
     const rt = performance.now() / 1000 - INTERP;
     for (const o of this.boats) if (!o.me) interpolate(o, rt, t);
     this.view.update(dt, b.s);
+    this.view.updateItems?.(dt, this.boxTaken, this.iprojs);
     this.updateBoats(dt);
     this.updateCamera(dt);
     this.particles.update(dt);
@@ -549,6 +569,11 @@ export class RaceClient {
       const up2 = new THREE.Vector3().crossVectors(right, fwd2).normalize();
       _m.makeBasis(fwd2, up2, right);
       o.mesh.quaternion.setFromRotationMatrix(_m);
+      // trompo al recibir un objeto (propio o ajeno) y burbuja del escudo
+      const spinning = o.me ? this.spinT > 0 : (o.spin = Math.max(0, (o.spin || 0) - dt)) > 0;
+      if (spinning) o.mesh.rotateY((o.me ? this.spinT : o.spin) * 14);
+      if (!o.bubble) { o.bubble = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); o.mesh.add(o.bubble); }
+      o.bubble.visible = !!this.shielded?.has(o.slot);
       const bob = st.air || (st.fl & 4) ? 0 : Math.sin(this.time * 2.2 + o.slot) * 0.08;
       this.worldPos(st, o.mesh.position).addScaledVector(U, bob + hop);
       o.mesh.visible = !((st.fl ?? 0) & 32);
@@ -651,6 +676,12 @@ export class RaceClient {
   }
 
   updateHud(dt) {
+    // casilla de objeto
+    if (this._item !== this.item) {
+      this._item = this.item; const has = this.item >= 0 && this.init.items !== false;
+      this.$('r-item').classList.toggle('on', has);
+      if (has) { this.$('r-iic').textContent = ITEMS[this.item].icon; this.$('r-iname').textContent = ITEMS[this.item].name; this.$('r-item').style.setProperty('--ic', ITEMS[this.item].color); }
+    }
     const b = this.b, t = this.track;
     this.hudT = (this.hudT || 0) + dt;
     const speed = Math.max(0, b.vs) * 3.6;
